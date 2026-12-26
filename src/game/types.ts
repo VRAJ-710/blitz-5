@@ -1,19 +1,21 @@
 export const PALETTE = {
-  bgDeep: '#070C17',
-  bgArena: '#0A1120',
-  panel: '#111B33',
-  panelSoft: 'rgba(17, 27, 51, 0.84)',
-  border: 'rgba(124, 231, 255, 0.22)',
+  bgDeep: '#040811',
+  bgArena: '#070E1C',
+  panel: 'rgba(9, 15, 29, 0.86)',
+  panelSolid: '#0C1528',
+  border: 'rgba(116, 224, 255, 0.28)',
   sky: '#00AEEF',
   skyBright: '#47D2FF',
-  ice: '#7CE7FF',
-  white: '#F5FAFF',
-  muted: '#8FA8C9',
-  coral: '#FF4D6D',
-  coralDark: '#7A1B31',
-  mint: '#2EF2A2',
-  gold: '#FFD166',
-  violet: '#7B61FF',
+  ice: '#93EEFF',
+  white: '#F4F9FF',
+  muted: '#849EC0',
+  coral: '#FF3D5E',
+  coralDark: '#5D1020',
+  mint: '#2BF2A2',
+  gold: '#FFCE4F',
+  violet: '#8B6EFF',
+  steel: '#1E2C44',
+  steelLight: '#3B4F70',
 } as const;
 
 export type GamePhase =
@@ -29,62 +31,71 @@ export type GameMode = 'booth' | 'solo';
 export type MicroGameId = 'snap' | 'dodge' | 'fake' | 'lock' | 'hold';
 
 export type TwistId =
-  | 'turbo'
+  | 'hyper'
+  | 'blackout'
   | 'mirror'
-  | 'glitch'
+  | 'swarm'
   | 'golden'
-  | 'precision'
-  | 'rally';
+  | 'shield';
+
+export type TwistCategory = 'SABOTAGE' | 'HYPE' | 'COMEBACK';
 
 export interface TwistDef {
   id: TwistId;
   label: string;
   shortDesc: string;
+  category: TwistCategory;
   accent: string;
   scoreMult: number;
 }
 
 export const TWISTS: Record<TwistId, TwistDef> = {
-  turbo: {
-    id: 'turbo',
-    label: 'TURBO',
-    shortDesc: '+20% SPEED · 2× PTS',
-    accent: PALETTE.skyBright,
+  hyper: {
+    id: 'hyper',
+    label: 'HYPER',
+    shortDesc: '+28% SPEED · 2× PTS',
+    category: 'SABOTAGE',
+    accent: '#47D2FF',
     scoreMult: 2,
+  },
+  blackout: {
+    id: 'blackout',
+    label: 'BLACKOUT',
+    shortDesc: 'SPOTLIGHT ONLY · 2.5× PTS',
+    category: 'SABOTAGE',
+    accent: '#FF3D5E',
+    scoreMult: 2.5,
   },
   mirror: {
     id: 'mirror',
     label: 'MIRROR',
     shortDesc: 'FLIPPED STEERING · 2× PTS',
-    accent: PALETTE.violet,
+    category: 'SABOTAGE',
+    accent: '#8B6EFF',
     scoreMult: 2,
   },
-  glitch: {
-    id: 'glitch',
-    label: 'GLITCH',
-    shortDesc: 'SCANLINE VEIL · 2× PTS',
-    accent: PALETTE.coral,
+  swarm: {
+    id: 'swarm',
+    label: 'SWARM',
+    shortDesc: 'EXTRA WAVE / TIGHT ZONES · 2× PTS',
+    category: 'SABOTAGE',
+    accent: '#FF8A3D',
     scoreMult: 2,
   },
   golden: {
     id: 'golden',
     label: 'GOLDEN',
-    shortDesc: 'JACKPOT ROUND · 3× PTS',
-    accent: PALETTE.gold,
+    shortDesc: 'JACKPOT OVERDRIVE · 3× PTS',
+    category: 'HYPE',
+    accent: '#FFCE4F',
     scoreMult: 3,
   },
-  precision: {
-    id: 'precision',
-    label: 'MICRO',
-    shortDesc: 'TIGHT ZONES · 2× PTS',
-    accent: PALETTE.ice,
-    scoreMult: 2,
-  },
-  rally: {
-    id: 'rally',
-    label: 'RALLY',
+  shield: {
+    id: 'shield',
+    label: 'SHIELD',
     shortDesc: 'CLEAR TO HEAL +1 LIFE',
-    accent: PALETTE.mint,
+    category: 'COMEBACK',
+    accent: '#2BF2A2',
     scoreMult: 1.5,
   },
 };
@@ -94,7 +105,7 @@ export interface MicroGameMeta {
   command: string;
   hint: string;
   accent: string;
-  icon: string;
+  code: string;
   baseDuration: number;
 }
 
@@ -102,42 +113,42 @@ export const MICROGAME_META: Record<MicroGameId, MicroGameMeta> = {
   snap: {
     id: 'snap',
     command: 'SNAP!',
-    hint: 'CLICK 3 TARGETS',
-    accent: PALETTE.sky,
-    icon: '◎',
+    hint: 'LOCK 3 DRONES',
+    accent: PALETTE.skyBright,
+    code: '01',
     baseDuration: 5.0,
   },
   dodge: {
     id: 'dodge',
     command: 'DODGE!',
-    hint: 'A·D / MOVE TO GAP',
+    hint: 'THREAD LASER GATES',
     accent: PALETTE.coral,
-    icon: '⇄',
+    code: '02',
     baseDuration: 5.2,
   },
   fake: {
     id: 'fake',
     command: 'FAKE?',
-    hint: 'READ FOG · PICK 1–3',
+    hint: 'READ FOG · CALL 1–3',
     accent: PALETTE.gold,
-    icon: '◈',
-    baseDuration: 5.8,
+    code: '03',
+    baseDuration: 5.9,
   },
   lock: {
     id: 'lock',
     command: 'LOCK!',
-    hint: 'SPACE / CLICK IN ZONE',
+    hint: 'FIRE IN PLASMA ARC',
     accent: PALETTE.ice,
-    icon: '⌖',
-    baseDuration: 4.8,
+    code: '04',
+    baseDuration: 4.9,
   },
   hold: {
     id: 'hold',
     command: 'HOLD!',
-    hint: 'STAY INSIDE BEACON',
+    hint: 'CHARGE PYLON DOME',
     accent: PALETTE.mint,
-    icon: '◉',
-    baseDuration: 5.2,
+    code: '05',
+    baseDuration: 5.3,
   },
 };
 
@@ -175,6 +186,8 @@ export interface VoteSnapshot {
   duration: number;
   playerChoice: 0 | 1 | null;
   winnerIndex: 0 | 1 | null;
+  isLive: boolean;
+  liveFans: number;
 }
 
 export interface LeaderboardEntry {
@@ -224,6 +237,8 @@ export interface HudSnapshot {
     twistTag?: string;
   } | null;
   vote: VoteSnapshot | null;
+  liveFans: number;
+  voteUrl: string;
   muted: boolean;
   gameover: GameOverSummary | null;
   leaderboard: LeaderboardEntry[];

@@ -34,7 +34,7 @@ import {
 
 const BLITZ_DURATION = 60.0;
 const MAX_LIVES = 3;
-const INTRO_DURATION = 0.88;
+const INTRO_DURATION = 0.85;
 const RESULT_DURATION = 0.72;
 
 export class GameEngine {
@@ -43,7 +43,7 @@ export class GameEngine {
   private audio = new SoundEngine();
   private fx = new EffectsManager();
   private arena = new ArenaRenderer();
-  private crowd = new CrowdVoteController();
+  private crowd: CrowdVoteController;
 
   private rafId: number | null = null;
   private lastTs = 0;
@@ -93,6 +93,9 @@ export class GameEngine {
     if (!context) throw new Error('Could not initialize 2D canvas context');
     this.ctx = context;
     this.onSnapshot = onSnapshot;
+    this.crowd = new CrowdVoteController(() => {
+      this.emitSnapshot(true);
+    });
     this.resize();
   }
 
@@ -125,10 +128,6 @@ export class GameEngine {
     this.canvas.width = Math.floor(this.width * dpr);
     this.canvas.height = Math.floor(this.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  public hasTitleEmblem(): boolean {
-    return this.arena.hasTitleEmblem();
   }
 
   public setMode(mode: GameMode): void {
@@ -262,14 +261,14 @@ export class GameEngine {
 
   public getSpeedMultiplier(): number {
     const base = 1 + (this.tier - 1) * 0.14;
-    const twistBoost = this.activeTwist?.id === 'turbo' ? 1.18 : 1;
-    return Math.min(1.85, base * twistBoost);
+    const twistBoost = this.activeTwist?.id === 'hyper' ? 1.28 : 1;
+    return Math.min(1.9, base * twistBoost);
   }
 
   private getPlayBounds(): PlayBounds {
-    const padTop = 98;
+    const padTop = 94;
     const padBottom = 38;
-    const maxW = Math.min(this.width - 48, 920);
+    const maxW = Math.min(this.width - 56, 960);
     const maxH = Math.min(this.height - padTop - padBottom, 540);
     const w = Math.max(280, maxW);
     const h = Math.max(240, maxH);
@@ -334,7 +333,7 @@ export class GameEngine {
 
     this.activeMeta = meta;
     this.activeGame = this.createMicroGame(id);
-    this.roundDuration = Math.max(3.4, meta.baseDuration / (0.86 + speed * 0.14));
+    this.roundDuration = Math.max(3.3, meta.baseDuration / (0.86 + speed * 0.14));
     if (id === 'fake') {
       this.roundDuration = Math.max(4.4, this.roundDuration);
     }
@@ -362,14 +361,13 @@ export class GameEngine {
 
       const comboMult = Math.min(5, 1 + Math.floor((this.combo - 1) / 2));
       const twistMult = this.activeTwist?.scoreMult ?? 1;
-      const basePts = 120 + outcome.bonusPoints;
-      const totalPts = Math.round(basePts * comboMult * twistMult);
+      const totalPts = Math.round((120 + outcome.bonusPoints) * comboMult * twistMult);
       this.score += totalPts;
 
       let twistTag: string | undefined;
-      if (this.activeTwist?.id === 'rally' && this.lives < MAX_LIVES) {
+      if (this.activeTwist?.id === 'shield' && this.lives < MAX_LIVES) {
         this.lives++;
-        twistTag = '+1 LIFE!';
+        twistTag = 'SHIELD RESTORED +1';
       }
 
       this.lastOutcome = {
@@ -379,17 +377,16 @@ export class GameEngine {
         twistTag,
       };
       this.audio.playWin(this.combo);
-      this.fx.addHitstop(0.04);
+      this.fx.addHitstop(0.045);
       this.fx.flash(PALETTE.mint, 0.24);
-      this.fx.burst(cx, cy, PALETTE.mint, 24, 300, 'shard');
+      this.fx.burst(cx, cy, PALETTE.mint, 26, 320, 'shard');
       this.fx.popup(cx, cy - 10, `+${totalPts}`, PALETTE.mint, 32);
 
-      // Check tier progression every 3 cleared rounds
       const nextTier = 1 + Math.floor(this.roundsCleared / 3);
       if (nextTier > this.tier) {
         this.tier = nextTier;
         this.audio.playTierUp();
-        this.fx.popup(cx, cy - 64, `TIER ${this.tier}! SPEED UP`, PALETTE.gold, 28);
+        this.fx.popup(cx, cy - 66, `TIER ${this.tier} · OVERDRIVE`, PALETTE.gold, 28);
       }
     } else {
       this.combo = 0;
@@ -400,9 +397,9 @@ export class GameEngine {
         points: 0,
       };
       this.audio.playFail();
-      this.fx.addHitstop(0.06);
-      this.fx.flash(PALETTE.coral, 0.34);
-      this.fx.shake(15);
+      this.fx.addHitstop(0.065);
+      this.fx.flash(PALETTE.coral, 0.36);
+      this.fx.shake(16);
     }
 
     this.activeTwist = null;
@@ -441,7 +438,7 @@ export class GameEngine {
 
     if (reason === 'time' || recorded.isNewBest) {
       this.audio.playGameOver(true);
-      this.fx.confetti(this.width, this.height, recorded.isNewBest ? 68 : 36);
+      this.fx.confetti(this.width, this.height, recorded.isNewBest ? 72 : 38);
     } else {
       this.audio.playGameOver(false);
     }
@@ -450,7 +447,11 @@ export class GameEngine {
 
   private tick(rawDt: number): void {
     const dt = this.fx.consumeHitstop(rawDt);
-    this.arena.update(dt);
+    this.arena.update(
+      dt,
+      this.input.pointerX / Math.max(1, this.width),
+      this.input.pointerY / Math.max(1, this.height)
+    );
     this.fx.update(rawDt);
 
     const urgent =
@@ -472,7 +473,6 @@ export class GameEngine {
       this.blitzTimeLeft = Math.max(0, this.blitzTimeLeft - dt);
       this.roundTimeLeft = Math.max(0, this.roundTimeLeft - dt);
 
-      // Heartbeat countdown ticks in final 2 seconds of a micro-game
       const sec = Math.ceil(this.roundTimeLeft);
       if (this.roundTimeLeft <= 2.0 && this.roundTimeLeft > 0 && sec !== this.lastTickSecond) {
         this.lastTickSecond = sec;
@@ -491,7 +491,7 @@ export class GameEngine {
         const expireOutcome = this.activeGame?.getTimeBonusOnExpire?.() ?? {
           success: false,
           bonusPoints: 0,
-          callout: 'TIME UP!',
+          callout: 'TIME EXPIRED',
         };
         this.resolveRound(expireOutcome);
       }
@@ -506,9 +506,8 @@ export class GameEngine {
           this.finishRun('time');
           return;
         }
-        // In Booth Crowd mode, fire a crowd vote every 3 rounds played!
         if (this.mode === 'booth' && this.roundsPlayed > 0 && this.roundsPlayed % 3 === 0) {
-          this.crowd.startVote(this.lives, MAX_LIVES, 2.5);
+          this.crowd.startVote(this.lives, MAX_LIVES, 3.0);
           this.phase = 'vote';
           this.audio.playVoteStart();
           this.emitSnapshot(true);
@@ -523,8 +522,8 @@ export class GameEngine {
         this.audio.playTierUp();
         this.fx.popup(
           this.width / 2,
-          this.height * 0.25,
-          `TWIST: ${res.winner.label}!`,
+          this.height * 0.24,
+          `${res.winner.category}: ${res.winner.label}`,
           res.winner.accent,
           28
         );
@@ -546,42 +545,82 @@ export class GameEngine {
     const h = this.height;
     const shake = this.fx.getShakeOffset();
     const accent = this.activeMeta?.accent ?? PALETTE.sky;
+    const gameplayMode =
+      this.phase === 'intro' ||
+      this.phase === 'play' ||
+      this.phase === 'result' ||
+      this.phase === 'vote';
     const urgent =
       this.phase === 'play' && (this.roundTimeLeft <= 1.6 || this.blitzTimeLeft <= 10);
 
     c.save();
     c.translate(shake.x, shake.y);
 
-    this.arena.drawBackdrop(c, w, h, accent, this.getSpeedMultiplier(), urgent);
+    this.arena.drawBackdrop(
+      c,
+      w,
+      h,
+      accent,
+      this.getSpeedMultiplier(),
+      urgent,
+      this.activeTwist,
+      gameplayMode
+    );
 
-    if (this.phase === 'title' || this.phase === 'gameover') {
-      this.arena.drawAttractMode(c, w, h);
-    } else if (
-      this.activeGame &&
-      (this.phase === 'play' || this.phase === 'result')
-    ) {
-      // Subtle translucent playfield frame so players focus effortlessly
+    if (this.activeGame && (this.phase === 'play' || this.phase === 'result')) {
       const b = this.getPlayBounds();
       c.save();
-      c.fillStyle = 'rgba(7, 12, 23, 0.36)';
+      c.fillStyle = 'rgba(6, 12, 24, 0.56)';
       c.strokeStyle = urgent
-        ? 'rgba(255, 77, 109, 0.5)'
+        ? 'rgba(255, 61, 94, 0.72)'
         : this.activeTwist
           ? this.activeTwist.accent
-          : 'rgba(124, 231, 255, 0.2)';
+          : 'rgba(116, 224, 255, 0.34)';
       c.lineWidth = 2;
-      c.beginPath();
-      c.roundRect(b.x, b.y, b.w, b.h, 18);
+      this.chamferPanel(c, b.x, b.y, b.w, b.h, 20);
       c.fill();
       c.stroke();
+
+      // Corner tactical accent ticks on the arena stage
+      c.fillStyle = this.activeTwist?.accent ?? PALETTE.skyBright;
+      c.fillRect(b.x + 28, b.y - 2, 70, 4);
+      c.fillRect(b.x + b.w - 98, b.y + b.h - 2, 70, 4);
       c.restore();
 
       this.activeGame.render(c, this.roundTimeLeft, this.getMicroContext());
-      this.arena.drawGlitchVeil(c, w, h, this.activeTwist);
+
+      // Blackout twist tactical spotlight mask!
+      this.arena.drawBlackoutMask(
+        c,
+        w,
+        h,
+        this.input.pointerInside ? this.input.pointerX : w / 2,
+        this.input.pointerInside ? this.input.pointerY : h / 2,
+        this.activeTwist
+      );
     }
 
+    this.arena.drawPostProcess(c, w, h);
     this.fx.render(c, w, h);
     c.restore();
+  }
+
+  private chamferPanel(
+    c: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    cut: number
+  ): void {
+    c.beginPath();
+    c.moveTo(x + cut, y);
+    c.lineTo(x + w, y);
+    c.lineTo(x + w, y + h - cut);
+    c.lineTo(x + w - cut, y + h);
+    c.lineTo(x, y + h);
+    c.lineTo(x, y + cut);
+    c.closePath();
   }
 
   private emitSnapshot(force: boolean): void {
@@ -605,6 +644,8 @@ export class GameEngine {
       activeTwist: this.activeTwist,
       lastOutcome: this.lastOutcome,
       vote: this.crowd.getSnapshot(),
+      liveFans: this.crowd.getLiveFans(),
+      voteUrl: this.crowd.getVoteUrl(),
       muted: this.audio.isMuted(),
       gameover: this.gameover,
       leaderboard: this.leaderboard,

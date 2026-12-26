@@ -14,7 +14,7 @@ interface LaneRect {
   cy: number;
 }
 
-interface EnemyDot {
+interface ReconUnit {
   startX: number;
   startY: number;
   showLane: number;
@@ -31,7 +31,7 @@ export class FakeMicroGame implements MicroGameInstance {
   private habit: TeamHabit = 'RUSHER';
   private realLane = 0;
   private fakeLane = 1;
-  private dots: EnemyDot[] = [];
+  private units: ReconUnit[] = [];
   private elapsed = 0;
   private fogDropped = false;
   private fogTime = 1.65;
@@ -50,46 +50,34 @@ export class FakeMicroGame implements MicroGameInstance {
     this.pendingSuccess = false;
     this.pendingBonus = 0;
 
-    this.laneCount = ctx.tier >= 2 || ctx.twist?.id === 'precision' ? 3 : 2;
-    this.fogTime = Math.max(1.25, 1.85 / Math.min(1.4, ctx.speedMult));
+    this.laneCount = ctx.tier >= 2 || ctx.twist?.id === 'swarm' ? 3 : 2;
+    this.fogTime = Math.max(1.25, 1.85 / Math.min(1.42, ctx.speedMult));
 
-    const habitRoll = Math.random();
-    if (ctx.tier === 1 && habitRoll < 0.45) {
-      this.habit = 'RUSHER';
-    } else if (habitRoll < 0.34) {
-      this.habit = 'RUSHER';
-    } else if (habitRoll < 0.72) {
-      this.habit = 'FAKER';
-    } else {
-      this.habit = 'SPLITTER';
-    }
+    const roll = Math.random();
+    if (ctx.tier === 1 && roll < 0.45) this.habit = 'RUSHER';
+    else if (roll < 0.34) this.habit = 'RUSHER';
+    else if (roll < 0.72) this.habit = 'FAKER';
+    else this.habit = 'SPLITTER';
 
     this.realLane = Math.floor(Math.random() * this.laneCount);
-    this.fakeLane = (this.realLane + 1 + Math.floor(Math.random() * (this.laneCount - 1))) % this.laneCount;
+    this.fakeLane =
+      (this.realLane + 1 + Math.floor(Math.random() * (this.laneCount - 1))) % this.laneCount;
 
-    this.dots = [];
+    this.units = [];
     for (let i = 0; i < 5; i++) {
       let showLane = this.realLane;
       let realLane = this.realLane;
       let isDecoy = false;
-
       if (this.habit === 'FAKER') {
         showLane = this.fakeLane;
-        realLane = this.realLane;
-      } else if (this.habit === 'SPLITTER') {
-        if (i < 2) {
-          showLane = this.fakeLane;
-          realLane = this.fakeLane;
-          isDecoy = true;
-        } else {
-          showLane = this.realLane;
-          realLane = this.realLane;
-        }
+      } else if (this.habit === 'SPLITTER' && i < 2) {
+        showLane = this.fakeLane;
+        realLane = this.fakeLane;
+        isDecoy = true;
       }
-
-      this.dots.push({
+      this.units.push({
         startX: 0.5 + (i - 2) * 0.055,
-        startY: 0.86 + (i % 2) * 0.04,
+        startY: 0.87 + (i % 2) * 0.035,
         showLane,
         realLane,
         isDecoy,
@@ -99,11 +87,10 @@ export class FakeMicroGame implements MicroGameInstance {
   }
 
   private getLanes(b: PlayBounds): LaneRect[] {
-    const gap = Math.max(16, b.w * 0.04);
-    const totalPad = gap * (this.laneCount + 1);
-    const lw = (b.w - totalPad) / this.laneCount;
-    const lh = Math.min(138, b.h * 0.31);
-    const ly = b.y + 52;
+    const gap = Math.max(16, b.w * 0.035);
+    const lw = (b.w - gap * (this.laneCount + 1)) / this.laneCount;
+    const lh = Math.min(134, b.h * 0.3);
+    const ly = b.y + 56;
     const out: LaneRect[] = [];
     for (let i = 0; i < this.laneCount; i++) {
       const lx = b.x + gap + i * (lw + gap);
@@ -123,14 +110,12 @@ export class FakeMicroGame implements MicroGameInstance {
 
   public update(dt: number, _timeLeft: number, ctx: MicroGameContext) {
     this.elapsed += dt;
-
     if (!this.fogDropped && this.elapsed >= this.fogTime) {
       this.fogDropped = true;
       ctx.audio.playFogDrop();
-      ctx.fx.shake(4.5);
+      ctx.fx.shake(5);
     }
 
-    // Hover highlight
     if (this.pickedLane === null && ctx.input.pointerInside) {
       const lanes = this.getLanes(ctx.bounds);
       this.hoveredLane = null;
@@ -148,22 +133,20 @@ export class FakeMicroGame implements MicroGameInstance {
       }
     }
 
-    // Brief dramatic reveal after player locks their call
     if (this.pickedLane !== null) {
       this.revealTimer += dt;
-      if (this.revealTimer >= 0.72) {
+      if (this.revealTimer >= 0.76) {
         return {
           success: this.pendingSuccess,
           bonusPoints: this.pendingBonus,
           callout: this.pendingSuccess
             ? this.pendingBonus >= 100
-              ? 'MIND READER!'
+              ? 'OUTSMARTED!'
               : 'GOOD READ!'
-            : 'OUTPLAYED!',
+            : 'BAITED!',
         };
       }
     }
-
     return null;
   }
 
@@ -197,24 +180,24 @@ export class FakeMicroGame implements MicroGameInstance {
     const chosen = lanes[laneIndex];
     const correct = laneIndex === this.realLane;
     this.pendingSuccess = correct;
-    this.pendingBonus = correct ? (this.elapsed < this.fogTime + 1.1 ? 110 : 50) : 0;
+    this.pendingBonus = correct ? (this.elapsed < this.fogTime + 1.15 ? 115 : 55) : 0;
 
     if (correct) {
       ctx.audio.playCrit();
-      ctx.fx.burst(chosen.cx, chosen.cy, PALETTE.mint, 22, 260, 'shard');
-      ctx.fx.ring(chosen.cx, chosen.cy, PALETTE.mint, 110, 4);
+      ctx.fx.burst(chosen.cx, chosen.cy, PALETTE.mint, 24, 280, 'shard');
+      ctx.fx.ring(chosen.cx, chosen.cy, PALETTE.mint, 118, 4);
       ctx.fx.popup(
         chosen.cx,
         chosen.y - 10,
-        this.pendingBonus >= 100 ? 'FAST READ! +110' : 'LOCKED!',
+        this.pendingBonus >= 100 ? 'READ! +115' : 'LOCKED!',
         PALETTE.mint,
         22
       );
     } else {
       ctx.audio.playFail();
-      ctx.fx.shake(11);
-      ctx.fx.burst(chosen.cx, chosen.cy, PALETTE.coral, 18, 230, 'shard');
-      ctx.fx.popup(chosen.cx, chosen.y - 10, 'BAITED!', PALETTE.coral, 22);
+      ctx.fx.shake(12);
+      ctx.fx.burst(chosen.cx, chosen.cy, PALETTE.coral, 20, 240, 'shard');
+      ctx.fx.popup(chosen.cx, chosen.y - 10, 'FEINT!', PALETTE.coral, 22);
     }
     return null;
   }
@@ -224,7 +207,36 @@ export class FakeMicroGame implements MicroGameInstance {
     const lanes = this.getLanes(b);
     const revealing = this.pickedLane !== null;
 
-    // Habit badge (tells skilled players the enemy pattern!)
+    // Subtle topographic tactical table contour lines + radar sweep
+    c.save();
+    c.beginPath();
+    c.rect(b.x + 10, b.y + 46, b.w - 20, b.h - 56);
+    c.clip();
+
+    const rcx = b.x + b.w / 2;
+    const rcy = b.y + b.h * 0.88;
+    c.strokeStyle = 'rgba(71, 210, 255, 0.08)';
+    c.lineWidth = 1.5;
+    for (let r = 80; r < b.w; r += 75) {
+      c.beginPath();
+      c.arc(rcx, rcy, r, Math.PI, Math.PI * 2);
+      c.stroke();
+    }
+
+    // Rotating tactical radar sweep wedge
+    const sweepA = Math.PI + ((this.elapsed * 0.9) % 1) * Math.PI;
+    const sweep = c.createRadialGradient(rcx, rcy, 10, rcx, rcy, b.w * 0.72);
+    sweep.addColorStop(0, 'rgba(0, 174, 239, 0.12)');
+    sweep.addColorStop(1, 'rgba(0, 174, 239, 0)');
+    c.fillStyle = sweep;
+    c.beginPath();
+    c.moveTo(rcx, rcy);
+    c.arc(rcx, rcy, b.w * 0.72, sweepA - 0.18, sweepA);
+    c.closePath();
+    c.fill();
+    c.restore();
+
+    // Chamfered squad habit intel strip
     const badgeColor =
       this.habit === 'RUSHER'
         ? PALETTE.skyBright
@@ -233,167 +245,182 @@ export class FakeMicroGame implements MicroGameInstance {
           : PALETTE.coral;
     const habitTip =
       this.habit === 'RUSHER'
-        ? 'COMMITS STRAIGHT'
+        ? 'PUSHES STRAIGHT'
         : this.habit === 'FAKER'
-          ? 'SHOWS THEN SWITCHES'
+          ? 'FEINTS THEN PIVOTS'
           : '3 REAL · 2 DECOY';
 
     c.save();
-    c.font = '800 13px "Segoe UI", system-ui, sans-serif';
+    c.font = '700 13px "Chakra Petch", "Segoe UI", sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    const badgeText = `ENEMY HABIT: ${this.habit}  ·  ${habitTip}`;
-    const bw = Math.min(b.w - 24, c.measureText(badgeText).width + 32);
+    const text = `INTEL // ${this.habit} — ${habitTip}`;
+    const bw = Math.min(b.w - 24, c.measureText(text).width + 40);
     const bx = b.x + b.w / 2 - bw / 2;
     const by = b.y + 10;
-    c.fillStyle = 'rgba(17, 27, 51, 0.92)';
+    c.fillStyle = 'rgba(7, 14, 28, 0.94)';
     c.strokeStyle = badgeColor;
     c.lineWidth = 2;
-    c.beginPath();
-    c.roundRect(bx, by, bw, 30, 8);
+    this.chamferRect(c, bx, by, bw, 32, 10);
     c.fill();
     c.stroke();
     c.fillStyle = badgeColor;
-    c.fillText(badgeText, b.x + b.w / 2, by + 15);
+    c.fillText(text, b.x + b.w / 2, by + 16);
     c.restore();
 
-    // Draw relay lanes
+    // Sector relay cards (chamfered military HUD)
     for (let i = 0; i < lanes.length; i++) {
       const l = lanes[i];
-      const isHovered = this.hoveredLane === i && !revealing;
-      const isPicked = this.pickedLane === i;
+      const hovered = this.hoveredLane === i && !revealing;
+      const picked = this.pickedLane === i;
       const isReal = i === this.realLane;
 
-      let stroke: string = PALETTE.border;
-      let fill = 'rgba(17, 27, 51, 0.72)';
+      let stroke: string = 'rgba(116, 224, 255, 0.28)';
+      let fill = 'rgba(10, 18, 34, 0.86)';
       if (revealing) {
         if (isReal) {
           stroke = PALETTE.mint;
-          fill = 'rgba(46, 242, 162, 0.16)';
-        } else if (isPicked) {
+          fill = 'rgba(12, 46, 36, 0.88)';
+        } else if (picked) {
           stroke = PALETTE.coral;
-          fill = 'rgba(255, 77, 109, 0.16)';
+          fill = 'rgba(54, 14, 26, 0.88)';
         }
-      } else if (isHovered) {
+      } else if (hovered) {
         stroke = PALETTE.skyBright;
-        fill = 'rgba(0, 174, 239, 0.16)';
+        fill = 'rgba(14, 38, 66, 0.92)';
       }
 
-      // Faint lane corridor guide down to spawn
+      // Dashed approach vector line
       c.save();
-      c.strokeStyle = isReal && revealing ? 'rgba(46, 242, 162, 0.35)' : 'rgba(124, 231, 255, 0.1)';
+      c.strokeStyle = isReal && revealing ? 'rgba(43, 242, 162, 0.5)' : 'rgba(116, 224, 255, 0.14)';
       c.lineWidth = 2;
-      c.setLineDash([8, 8]);
+      c.setLineDash([6, 8]);
       c.beginPath();
       c.moveTo(l.cx, l.y + l.h);
-      c.lineTo(b.x + b.w * 0.5, b.y + b.h * 0.88);
+      c.lineTo(rcx, rcy);
       c.stroke();
       c.restore();
 
-      // Relay card
       c.save();
       c.fillStyle = fill;
       c.strokeStyle = stroke;
-      c.lineWidth = isHovered || (revealing && (isReal || isPicked)) ? 3.5 : 2;
-      c.beginPath();
-      c.roundRect(l.x, l.y, l.w, l.h, 14);
+      c.lineWidth = hovered || (revealing && (isReal || picked)) ? 3 : 1.5;
+      this.chamferRect(c, l.x, l.y, l.w, l.h, 14);
       c.fill();
       c.stroke();
 
+      // Top accent trim bar
+      c.fillStyle = revealing && isReal ? PALETTE.mint : revealing && picked ? PALETTE.coral : hovered ? PALETTE.skyBright : 'rgba(116, 224, 255, 0.25)';
+      c.fillRect(l.x + 16, l.y, l.w - 32, 3);
+
       // Key badge
-      c.fillStyle = 'rgba(245, 250, 255, 0.12)';
-      c.beginPath();
-      c.roundRect(l.x + 12, l.y + 12, 26, 24, 6);
-      c.fill();
+      c.fillStyle = 'rgba(245, 250, 255, 0.1)';
+      c.fillRect(l.x + 12, l.y + 12, 24, 22);
       c.fillStyle = PALETTE.ice;
-      c.font = '800 13px "Segoe UI", system-ui, sans-serif';
+      c.font = '700 13px "Chakra Petch", sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillText(l.keyHint, l.x + 25, l.y + 24);
+      c.fillText(l.keyHint, l.x + 24, l.y + 23);
 
-      // Lane name
       c.fillStyle = PALETTE.white;
-      c.font = '900 22px "Segoe UI", system-ui, sans-serif';
+      c.font = '700 24px "Chakra Petch", "Segoe UI", sans-serif';
       c.fillText(l.label, l.cx, l.cy + 2);
 
-      // Sub label
-      c.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      c.font = '700 12px "Rajdhani", "Segoe UI", sans-serif';
       if (revealing) {
-        c.fillStyle = isReal ? PALETTE.mint : isPicked ? PALETTE.coral : PALETTE.muted;
-        c.fillText(isReal ? 'REAL STRIKE' : isPicked ? 'DECOY!' : 'CLEAR', l.cx, l.cy + 30);
+        c.fillStyle = isReal ? PALETTE.mint : picked ? PALETTE.coral : PALETTE.muted;
+        c.fillText(isReal ? 'PRIMARY STRIKE' : picked ? 'DECOY SECTOR' : 'SECURE', l.cx, l.cy + 30);
       } else {
-        c.fillStyle = isHovered ? PALETTE.skyBright : PALETTE.muted;
-        c.fillText('CLICK TO DEFEND', l.cx, l.cy + 30);
+        c.fillStyle = hovered ? PALETTE.skyBright : PALETTE.muted;
+        c.fillText('DEFEND SECTOR', l.cx, l.cy + 30);
       }
       c.restore();
     }
 
-    // Fog veil when active (before reveal)
+    // Fog veil + live seismic clue pulse
     const fogTop = lanes[0].y + lanes[0].h + 18;
-    const fogH = Math.max(40, b.y + b.h - fogTop - 10);
+    const fogH = Math.max(46, b.y + b.h - fogTop - 10);
     if (this.fogDropped && !revealing) {
       c.save();
       const grad = c.createLinearGradient(0, fogTop, 0, fogTop + fogH);
-      grad.addColorStop(0, 'rgba(12, 20, 38, 0.88)');
-      grad.addColorStop(1, 'rgba(7, 12, 23, 0.94)');
+      grad.addColorStop(0, 'rgba(6, 13, 27, 0.9)');
+      grad.addColorStop(1, 'rgba(4, 8, 17, 0.96)');
       c.fillStyle = grad;
-      c.beginPath();
-      c.roundRect(b.x + 12, fogTop, b.w - 24, fogH, 12);
+      this.chamferRect(c, b.x + 14, fogTop, b.w - 28, fogH, 12);
       c.fill();
-
-      c.strokeStyle = 'rgba(124, 231, 255, 0.2)';
+      c.strokeStyle = 'rgba(116, 224, 255, 0.22)';
       c.lineWidth = 1.5;
       c.stroke();
 
-      // Subtle radar pulse clue at the REAL lane edge!
+      // Seismic ping clue on true lane
       const realLane = lanes[this.realLane];
-      const pulse = (Math.sin(this.elapsed * 7.5) + 1) / 2;
-      c.strokeStyle = `rgba(255, 209, 102, ${0.2 + pulse * 0.55})`;
+      const p = (Math.sin(this.elapsed * 8) + 1) / 2;
+      c.strokeStyle = `rgba(255, 206, 79, ${0.26 + p * 0.6})`;
       c.lineWidth = 3;
-      const clueY = fogTop + 26;
       c.beginPath();
-      c.arc(realLane.cx, clueY, 10 + pulse * 22, 0, Math.PI * 2);
+      c.arc(realLane.cx, fogTop + 26, 8 + p * 24, 0, Math.PI * 2);
+      c.stroke();
+      c.beginPath();
+      c.arc(realLane.cx, fogTop + 26, 4 + p * 12, 0, Math.PI * 2);
       c.stroke();
 
-      // Faint second noise decoy ring on Splitter/Faker? No — keep clue fair & readable!
-      c.fillStyle = 'rgba(245, 250, 255, 0.72)';
-      c.font = '800 16px "Segoe UI", system-ui, sans-serif';
+      c.fillStyle = 'rgba(244, 249, 255, 0.78)';
+      c.font = '700 17px "Chakra Petch", sans-serif';
       c.textAlign = 'center';
-      c.fillText('FOG ACTIVE — CALL THE REAL STRIKE!', b.x + b.w / 2, fogTop + fogH * 0.56);
+      c.fillText('SIGNAL JAMMED — CALL THE REAL STRIKE', b.x + b.w / 2, fogTop + fogH * 0.6);
       c.restore();
     }
 
-    // Enemy dots (visible before fog OR during reveal!)
+    // Recon units (sharp diamond markers + glowing paths)
     if (!this.fogDropped || revealing) {
-      const showRatio = Math.min(1, this.elapsed / Math.max(0.2, this.fogTime * 0.95));
-      for (const dot of this.dots) {
-        const sx = b.x + dot.startX * b.w;
-        const sy = b.y + dot.startY * b.h;
-        const target = lanes[revealing ? dot.realLane : dot.showLane];
+      const showRatio = Math.min(1, this.elapsed / Math.max(0.2, this.fogTime * 0.94));
+      for (const u of this.units) {
+        const sx = b.x + u.startX * b.w;
+        const sy = b.y + u.startY * b.h;
+        const target = lanes[revealing ? u.realLane : u.showLane];
         const moveT = revealing
-          ? Math.min(1, 0.5 + this.revealTimer * 1.1)
-          : Math.max(0, Math.min(0.68, showRatio - dot.delay));
+          ? Math.min(1, 0.52 + this.revealTimer * 1.1)
+          : Math.max(0, Math.min(0.68, showRatio - u.delay));
         const dx = sx + (target.cx - sx) * moveT;
         const dy = sy + (target.y + target.h + 14 - sy) * moveT;
 
         c.save();
         if (revealing) {
-          c.strokeStyle = dot.isDecoy ? 'rgba(255, 209, 102, 0.35)' : 'rgba(255, 77, 109, 0.6)';
-          c.lineWidth = dot.isDecoy ? 2 : 3;
+          c.strokeStyle = u.isDecoy ? 'rgba(255, 206, 79, 0.35)' : 'rgba(255, 61, 94, 0.65)';
+          c.lineWidth = u.isDecoy ? 2 : 3;
           c.beginPath();
           c.moveTo(sx, sy);
           c.lineTo(dx, dy);
           c.stroke();
         }
-        c.fillStyle = dot.isDecoy && revealing ? PALETTE.gold : PALETTE.coral;
-        c.beginPath();
-        c.arc(dx, dy, dot.isDecoy && revealing ? 6 : 9, 0, Math.PI * 2);
-        c.fill();
+        c.translate(dx, dy);
+        c.rotate(Math.PI / 4);
+        const s = u.isDecoy && revealing ? 6 : 8;
+        c.fillStyle = u.isDecoy && revealing ? PALETTE.gold : PALETTE.coral;
         c.strokeStyle = PALETTE.white;
-        c.lineWidth = 2;
-        c.stroke();
+        c.lineWidth = 1.8;
+        c.fillRect(-s, -s, s * 2, s * 2);
+        c.strokeRect(-s, -s, s * 2, s * 2);
         c.restore();
       }
     }
+  }
+
+  private chamferRect(
+    c: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    cut: number
+  ): void {
+    c.beginPath();
+    c.moveTo(x + cut, y);
+    c.lineTo(x + w, y);
+    c.lineTo(x + w, y + h - cut);
+    c.lineTo(x + w - cut, y + h);
+    c.lineTo(x, y + h);
+    c.lineTo(x, y + cut);
+    c.closePath();
   }
 }

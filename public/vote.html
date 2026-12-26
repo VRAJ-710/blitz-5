@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>BLITZ 5 — Live Crowd Controller</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #050911;
+        --panel: rgba(11, 18, 33, 0.92);
+        --sky: #00aeef;
+        --ice: #7ce7ff;
+        --coral: #ff4466;
+        --gold: #ffcf56;
+        --mint: #2ef2a2;
+        --white: #f4f9ff;
+        --muted: #7f97b6;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+      html, body {
+        min-height: 100dvh;
+        background: radial-gradient(circle at 50% 0%, #0d213d 0%, var(--bg) 62%);
+        color: var(--white);
+        font-family: "Rajdhani", "Segoe UI", system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+        padding: 18px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 14px;
+        border-bottom: 1px solid rgba(124, 231, 255, 0.2);
+      }
+      .brand {
+        font-family: "Chakra Petch", sans-serif;
+        font-weight: 700;
+        font-size: 24px;
+        letter-spacing: 0.08em;
+      }
+      .brand span { color: var(--sky); }
+      .pill {
+        padding: 4px 10px;
+        border: 1px solid rgba(124, 231, 255, 0.35);
+        background: rgba(0, 174, 239, 0.14);
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+      }
+      .tag-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin: 14px 0;
+        font-size: 14px;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+      .tag-row strong { color: var(--ice); font-size: 16px; }
+      main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 14px;
+      }
+      .status-card {
+        padding: 28px 20px;
+        text-align: center;
+        background: var(--panel);
+        border: 1px solid rgba(124, 231, 255, 0.22);
+        clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+      }
+      .status-card h1 {
+        font-family: "Chakra Petch", sans-serif;
+        font-size: 28px;
+        letter-spacing: 0.06em;
+        margin-bottom: 6px;
+      }
+      .status-card p { color: var(--muted); font-size: 16px; }
+      .timer-track {
+        height: 8px;
+        background: rgba(255, 255, 255, 0.1);
+        overflow: hidden;
+      }
+      .timer-fill {
+        height: 100%;
+        background: linear-gradient(90deg, var(--gold), var(--sky));
+        width: 100%;
+        transition: width 0.08s linear;
+      }
+      .vote-btn {
+        position: relative;
+        width: 100%;
+        min-height: 138px;
+        padding: 20px;
+        text-align: left;
+        border: 2px solid rgba(124, 231, 255, 0.28);
+        background: linear-gradient(135deg, rgba(16, 26, 48, 0.96), rgba(7, 13, 25, 0.96));
+        color: var(--white);
+        clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+        transition: transform 0.1s ease, border-color 0.15s ease;
+      }
+      .vote-btn:active { transform: scale(0.97); }
+      .vote-btn.picked {
+        border-color: var(--gold);
+        box-shadow: inset 0 0 28px rgba(255, 209, 102, 0.22);
+      }
+      .role-tag {
+        display: inline-block;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        margin-bottom: 6px;
+        background: rgba(255, 255, 255, 0.1);
+      }
+      .opt-title {
+        display: block;
+        font-family: "Chakra Petch", sans-serif;
+        font-size: 32px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .opt-desc {
+        display: block;
+        color: var(--muted);
+        font-size: 16px;
+        margin-top: 2px;
+      }
+      .opt-bar {
+        margin-top: 12px;
+        height: 8px;
+        background: rgba(255, 255, 255, 0.09);
+      }
+      .opt-fill { height: 100%; width: 50%; transition: width 0.12s ease; }
+      .opt-count {
+        margin-top: 6px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--ice);
+      }
+      .hidden { display: none !important; }
+      footer {
+        margin-top: 14px;
+        text-align: center;
+        font-size: 12px;
+        color: var(--muted);
+        letter-spacing: 0.1em;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">BLITZ <span>5</span></div>
+      <div id="conn-pill" class="pill">CONNECTING…</div>
+    </header>
+
+    <div class="tag-row">
+      <span>YOUR CALLSIGN: <strong id="my-tag">—</strong></span>
+      <span><strong id="fan-count">0</strong> FANS LIVE</span>
+    </div>
+
+    <main>
+      <div id="wait-view" class="status-card">
+        <h1 id="wait-title">LINKED TO ARENA</h1>
+        <p id="wait-sub">When a Crowd Twist vote triggers on the big screen, tap to control the difficulty!</p>
+      </div>
+
+      <div id="vote-view" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="timer-track"><div id="timer-fill" class="timer-fill"></div></div>
+        <button id="opt-0" class="vote-btn" type="button">
+          <span class="role-tag" id="role-0">TWIST</span>
+          <span class="opt-title" id="title-0">HYPER</span>
+          <span class="opt-desc" id="desc-0">SPEED UP</span>
+          <div class="opt-bar"><div id="fill-0" class="opt-fill"></div></div>
+          <div class="opt-count" id="count-0">0 VOTES</div>
+        </button>
+        <button id="opt-1" class="vote-btn" type="button">
+          <span class="role-tag" id="role-1">TWIST</span>
+          <span class="opt-title" id="title-1">GOLDEN</span>
+          <span class="opt-desc" id="desc-1">3× PTS</span>
+          <div class="opt-bar"><div id="fill-1" class="opt-fill"></div></div>
+          <div class="opt-count" id="count-1">0 VOTES</div>
+        </button>
+      </div>
+    </main>
+
+    <footer>TAP TO DIRECT THE MATCH · NO APP NEEDED</footer>
+
+    <script>
+      const connPill = document.getElementById('conn-pill');
+      const myTag = document.getElementById('my-tag');
+      const fanCount = document.getElementById('fan-count');
+      const waitView = document.getElementById('wait-view');
+      const waitTitle = document.getElementById('wait-title');
+      const waitSub = document.getElementById('wait-sub');
+      const voteView = document.getElementById('vote-view');
+      const timerFill = document.getElementById('timer-fill');
+      const opt0 = document.getElementById('opt-0');
+      const opt1 = document.getElementById('opt-1');
+
+      let ws = null;
+      let picked = null;
+
+      function connect() {
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(`${proto}//${location.host}/ws`);
+
+        ws.addEventListener('open', () => {
+          connPill.textContent = 'LIVE';
+          ws.send(JSON.stringify({ type: 'register_voter' }));
+        });
+
+        ws.addEventListener('message', (ev) => {
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch { return; }
+
+          if (msg.type === 'welcome') {
+            myTag.textContent = msg.tag;
+            fanCount.textContent = String(msg.count || 1);
+          } else if (msg.type === 'fan_count') {
+            fanCount.textContent = String(msg.count || 0);
+          } else if (msg.type === 'vote_state' && msg.vote) {
+            renderVote(msg.vote);
+          } else if (msg.type === 'vote_ack') {
+            picked = msg.index;
+            opt0.classList.toggle('picked', picked === 0);
+            opt1.classList.toggle('picked', picked === 1);
+            if (navigator.vibrate) navigator.vibrate(25);
+          } else if (msg.type === 'vote_closed') {
+            picked = null;
+            voteView.classList.add('hidden');
+            waitView.classList.remove('hidden');
+            waitTitle.textContent = msg.winner ? `CROWD CHOSE: ${msg.winner.label}!` : 'VOTE COMPLETE';
+            waitSub.textContent = 'Watch the big screen — next vote fires in 3 rounds!';
+          }
+        });
+
+        ws.addEventListener('close', () => {
+          connPill.textContent = 'RECONNECTING';
+          setTimeout(connect, 1200);
+        });
+      }
+
+      function renderVote(vote) {
+        waitView.classList.add('hidden');
+        voteView.classList.remove('hidden');
+        const total = Math.max(1, vote.options[0].votes + vote.options[1].votes);
+        timerFill.style.width = `${Math.max(0, Math.min(100, (vote.timeLeft / Math.max(0.1, vote.duration)) * 100))}%`;
+
+        [0, 1].forEach((i) => {
+          const o = vote.options[i];
+          document.getElementById(`role-${i}`).textContent = o.twist.category;
+          document.getElementById(`role-${i}`).style.color = o.twist.accent;
+          document.getElementById(`title-${i}`).textContent = o.twist.label;
+          document.getElementById(`title-${i}`).style.color = o.twist.accent;
+          document.getElementById(`desc-${i}`).textContent = o.twist.shortDesc;
+          const fill = document.getElementById(`fill-${i}`);
+          fill.style.width = `${(o.votes / total) * 100}%`;
+          fill.style.background = o.twist.accent;
+          document.getElementById(`count-${i}`).textContent = `${o.votes} VOTES`;
+        });
+      }
+
+      function cast(index) {
+        if (!ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: 'cast_vote', index }));
+      }
+
+      opt0.addEventListener('click', () => cast(0));
+      opt1.addEventListener('click', () => cast(1));
+      connect();
+    </script>
+  </body>
+</html>
