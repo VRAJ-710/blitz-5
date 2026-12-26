@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>BLITZ 5 — Esports Micro-Game Gauntlet</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="BLITZ 5 game arena"></canvas>
+
+      <!-- Active Gameplay HUD -->
+      <header id="hud" class="hud hidden">
+        <div class="hud-group hud-left">
+          <div class="stat-pill">
+            <span class="stat-label">SCORE</span>
+            <span id="hud-score" class="stat-value">0</span>
+          </div>
+          <div id="hud-combo" class="combo-badge hidden">x1</div>
+          <div class="lives-row" id="hud-lives" aria-label="Lives"></div>
+        </div>
+
+        <div class="hud-center">
+          <div class="fuse-wrap">
+            <div id="hud-command" class="fuse-command">SNAP!</div>
+            <div class="fuse-track">
+              <div id="hud-fuse-fill" class="fuse-fill"></div>
+            </div>
+          </div>
+          <div id="hud-twist" class="twist-pill hidden"></div>
+        </div>
+
+        <div class="hud-group hud-right">
+          <div class="stat-pill">
+            <span class="stat-label">BLITZ</span>
+            <span id="hud-blitz" class="stat-value">60s</span>
+          </div>
+          <div class="stat-pill stat-tier">
+            <span class="stat-label">TIER</span>
+            <span id="hud-tier" class="stat-value">1</span>
+          </div>
+          <button id="btn-mute-hud" class="icon-btn" type="button" title="Mute / Unmute (M)">
+            🔊
+          </button>
+        </div>
+      </header>
+
+      <!-- Title Overlay -->
+      <main id="screen-title" class="overlay">
+        <div class="title-card">
+          <div class="brand-row">
+            <img id="title-emblem" class="title-emblem hidden" src="./assets/title-emblem.png" alt="BLITZ 5 emblem" />
+            <span class="eyebrow">EVENT MINI GAME · CLOUD9 × JETBRAINS</span>
+          </div>
+          <h1 class="hero-title">BLITZ <span>5</span></h1>
+          <p class="hero-sub">60 seconds. 5-second esports challenges. Every 3 clears speeds up.</p>
+
+          <div class="mode-toggle" role="group" aria-label="Game Mode">
+            <button id="mode-booth" class="mode-btn active" type="button">
+              BOOTH CROWD
+              <small>Live twist votes</small>
+            </button>
+            <button id="mode-solo" class="mode-btn" type="button">
+              SOLO PURIST
+              <small>Pure speed climb</small>
+            </button>
+          </div>
+
+          <div class="cta-row">
+            <button id="btn-play" class="btn-primary" type="button">PLAY NOW</button>
+            <button id="btn-mute-title" class="icon-btn icon-btn-lg" type="button" title="Mute / Unmute (M)">
+              🔊
+            </button>
+          </div>
+
+          <div class="micro-strip" aria-label="Micro-games">
+            <div class="micro-chip"><span>◎</span>SNAP!</div>
+            <div class="micro-chip"><span>⇄</span>DODGE!</div>
+            <div class="micro-chip"><span>◈</span>FAKE?</div>
+            <div class="micro-chip"><span>⌖</span>LOCK!</div>
+            <div class="micro-chip"><span>◉</span>HOLD!</div>
+          </div>
+
+          <div class="mini-board-wrap">
+            <div class="mini-board-head">
+              <span>TOP CALLSIGNS</span>
+              <span class="tag-inline">
+                YOU: <strong id="title-tag">SKY-FALCON</strong>
+                <button id="btn-reroll-title" class="link-btn" type="button">↻</button>
+              </span>
+            </div>
+            <ol id="title-leaderboard" class="leaderboard-list"></ol>
+          </div>
+        </div>
+      </main>
+
+      <!-- Round Telegraph Intro -->
+      <div id="overlay-intro" class="stamp-overlay hidden">
+        <div class="stamp-icon" id="intro-icon">◎</div>
+        <div class="stamp-word" id="intro-word">SNAP!</div>
+        <div class="stamp-hint" id="intro-hint">CLICK 3 TARGETS</div>
+      </div>
+
+      <!-- Round Result Stamp -->
+      <div id="overlay-result" class="stamp-overlay hidden">
+        <div class="stamp-word" id="result-word">CLUTCH!</div>
+        <div class="stamp-points" id="result-points">+250</div>
+        <div class="stamp-twist hidden" id="result-twist">+1 LIFE!</div>
+      </div>
+
+      <!-- Booth Crowd Vote Overlay -->
+      <div id="overlay-vote" class="overlay hidden">
+        <div class="vote-card">
+          <div class="eyebrow">CROWD TWIST VOTE · TAP OR PRESS 1 / 2</div>
+          <div class="vote-timer-bar">
+            <div id="vote-timer-fill" class="vote-timer-fill"></div>
+          </div>
+          <div class="vote-grid">
+            <button id="vote-opt-0" class="vote-btn" type="button">
+              <span class="vote-key">1</span>
+              <span class="vote-title" id="vote-title-0">TURBO</span>
+              <span class="vote-desc" id="vote-desc-0">+20% SPEED</span>
+              <div class="vote-bar-track">
+                <div id="vote-bar-0" class="vote-bar-fill"></div>
+              </div>
+              <span class="vote-meta"><span id="vote-count-0">4</span> VOTES · <span id="vote-tag-0">NOVA</span></span>
+            </button>
+
+            <button id="vote-opt-1" class="vote-btn" type="button">
+              <span class="vote-key">2</span>
+              <span class="vote-title" id="vote-title-1">GOLDEN</span>
+              <span class="vote-desc" id="vote-desc-1">3× PTS</span>
+              <div class="vote-bar-track">
+                <div id="vote-bar-1" class="vote-bar-fill"></div>
+              </div>
+              <span class="vote-meta"><span id="vote-count-1">4</span> VOTES · <span id="vote-tag-1">ECHO</span></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="screen-gameover" class="overlay hidden">
+        <div class="gameover-card">
+          <div class="eyebrow" id="go-reason">BLITZ COMPLETE</div>
+          <h2 class="go-score-title">
+            <span id="go-score">0</span>
+            <small id="go-new-best" class="new-best hidden">NEW BEST!</small>
+          </h2>
+
+          <div class="go-stats">
+            <div><span class="stat-label">CLEARED</span><strong id="go-rounds">0</strong></div>
+            <div><span class="stat-label">BEST COMBO</span><strong id="go-combo">x0</strong></div>
+            <div><span class="stat-label">TIER</span><strong id="go-tier">1</strong></div>
+            <div><span class="stat-label">RANK</span><strong id="go-rank">#1</strong></div>
+          </div>
+
+          <div class="go-tag-row">
+            <span>SAVED AS <strong id="go-tag">SKY-FALCON</strong></span>
+            <button id="btn-reroll-go" class="link-btn" type="button">REROLL TAG ↻</button>
+          </div>
+
+          <ol id="go-leaderboard" class="leaderboard-list go-board"></ol>
+
+          <div class="cta-row">
+            <button id="btn-restart" class="btn-primary" type="button">PLAY AGAIN</button>
+            <button id="btn-home" class="btn-secondary" type="button">MENU</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
