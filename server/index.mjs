@@ -13,7 +13,7 @@ const DATA_DIR = path.join(__dirname, 'data');
 const LB_FILE = path.join(DATA_DIR, 'leaderboard.json');
 const PORT = Number(process.env.PORT || 8787);
 
-const VALID_DURATIONS = new Set([60, 90, 120]);
+const VALID_DURATIONS = new Set([90]);
 const MAX_LB_ENTRIES = 100;
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -96,7 +96,7 @@ function addLeaderboardEntry(raw) {
   const score = Math.floor(Number(raw.score));
   const rounds = Math.max(0, Math.floor(Number(raw.rounds)));
   const tier = Math.max(1, Math.min(20, Math.floor(Number(raw.tier || 1))));
-  const duration = VALID_DURATIONS.has(Number(raw.duration)) ? Number(raw.duration) : 90;
+  const duration = 90;
   const mode = raw.mode === 'solo' ? 'solo' : 'booth';
   const tag = sanitizeName(raw.tag);
 
@@ -392,7 +392,7 @@ wss.on('connection', (ws) => {
       meta.tag = tag;
       let code = makeRoomCode();
       while (rooms.has(code)) code = makeRoomCode();
-      const duration = VALID_DURATIONS.has(Number(msg.duration)) ? Number(msg.duration) : 90;
+      const duration = 90;
       const mode = msg.mode === 'solo' ? 'solo' : 'booth';
       const seed = Math.floor(Math.random() * 2147483647);
 

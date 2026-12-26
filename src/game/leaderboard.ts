@@ -49,7 +49,9 @@ export function getSavedPlayerTag(): string {
   } catch {
     // ignore storage errors
   }
-  return '';
+  const fresh = generateCallsign();
+  savePlayerTag(fresh);
+  return fresh;
 }
 
 export function savePlayerTag(tag: string): void {

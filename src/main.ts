@@ -1,13 +1,7 @@
 import QRCode from 'qrcode';
 import './styles.css';
 import { GameEngine } from './game/engine';
-import {
-  PALETTE,
-  type HudSnapshot,
-  type LeaderboardEntry,
-  type LeaderboardFilter,
-  type MatchDuration,
-} from './game/types';
+import { PALETTE, type HudSnapshot, type LeaderboardEntry } from './game/types';
 
 function qs<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -47,14 +41,8 @@ const serverStatus = qs<HTMLElement>('server-status');
 const titleEmblem = qs<HTMLImageElement>('title-emblem');
 const fallbackCrest = qs<HTMLElement>('fallback-crest');
 const playerNameInput = qs<HTMLInputElement>('player-name-input');
-const btnRerollTitle = qs<HTMLButtonElement>('btn-reroll-title');
 const modeBoothBtn = qs<HTMLButtonElement>('mode-booth');
 const modeSoloBtn = qs<HTMLButtonElement>('mode-solo');
-const durBtns: Record<MatchDuration, HTMLButtonElement> = {
-  60: qs<HTMLButtonElement>('dur-60'),
-  90: qs<HTMLButtonElement>('dur-90'),
-  120: qs<HTMLButtonElement>('dur-120'),
-};
 const btnPlay = qs<HTMLButtonElement>('btn-play');
 const btnCreateRoom = qs<HTMLButtonElement>('btn-create-room');
 const joinCodeInput = qs<HTMLInputElement>('join-code-input');
@@ -62,7 +50,6 @@ const btnJoinRoom = qs<HTMLButtonElement>('btn-join-room');
 const roomErrorEl = qs<HTMLElement>('room-error');
 const btnMuteTitle = qs<HTMLButtonElement>('btn-mute-title');
 const titleLeaderboard = qs<HTMLOListElement>('title-leaderboard');
-const titleLbTabs = qs<HTMLElement>('title-lb-tabs');
 
 const qrPanel = qs<HTMLElement>('qr-panel');
 const qrCanvas = qs<HTMLCanvasElement>('qr-canvas');
@@ -77,11 +64,6 @@ const lobbyJoinUrl = qs<HTMLElement>('lobby-join-url');
 const lobbyHostControls = qs<HTMLElement>('lobby-host-controls');
 const lobbyModeBooth = qs<HTMLButtonElement>('lobby-mode-booth');
 const lobbyModeSolo = qs<HTMLButtonElement>('lobby-mode-solo');
-const lobbyDurBtns: Record<MatchDuration, HTMLButtonElement> = {
-  60: qs<HTMLButtonElement>('lobby-dur-60'),
-  90: qs<HTMLButtonElement>('lobby-dur-90'),
-  120: qs<HTMLButtonElement>('lobby-dur-120'),
-};
 const lobbyPlayerCount = qs<HTMLElement>('lobby-player-count');
 const lobbyPlayers = qs<HTMLUListElement>('lobby-players');
 const btnLobbyStart = qs<HTMLButtonElement>('btn-lobby-start');
@@ -130,7 +112,6 @@ const goRoomCode = qs<HTMLElement>('go-room-code');
 const goRoomList = qs<HTMLOListElement>('go-room-list');
 const goTag = qs<HTMLElement>('go-tag');
 const goLeaderboard = qs<HTMLOListElement>('go-leaderboard');
-const goLbTabs = qs<HTMLElement>('go-lb-tabs');
 const btnRestart = qs<HTMLButtonElement>('btn-restart');
 const btnHome = qs<HTMLButtonElement>('btn-home');
 
@@ -148,21 +129,16 @@ titleEmblem.addEventListener('error', () => {
 function renderLeaderboard(
   listEl: HTMLOListElement,
   entries: LeaderboardEntry[],
-  filter: LeaderboardFilter,
   limit: number,
   highlightId?: string
 ): void {
-  const filtered = filter === 'all' ? entries : entries.filter((e) => e.duration === filter);
-  const slice = filtered.slice(0, limit);
+  const slice = entries.slice(0, limit);
   listEl.innerHTML = '';
 
   if (slice.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'lb-empty';
-    empty.textContent =
-      filter === 'all'
-        ? 'NO RECORDS YET — CLAIM #1'
-        : `NO ${filter}s RECORDS YET — BE FIRST`;
+    empty.textContent = 'NO RECORDS YET — CLAIM #1';
     listEl.appendChild(empty);
     return;
   }
@@ -179,10 +155,6 @@ function renderLeaderboard(
     tag.className = 'lb-tag';
     tag.textContent = entry.tag;
 
-    const dur = document.createElement('span');
-    dur.className = 'lb-dur';
-    dur.textContent = `${entry.duration}s`;
-
     const rounds = document.createElement('span');
     rounds.className = 'lb-rounds';
     rounds.textContent = `${entry.rounds} CLR`;
@@ -191,14 +163,8 @@ function renderLeaderboard(
     score.className = 'lb-score';
     score.textContent = entry.score.toLocaleString();
 
-    li.append(rank, tag, dur, rounds, score);
+    li.append(rank, tag, rounds, score);
     listEl.appendChild(li);
-  });
-}
-
-function syncFilterTabs(container: HTMLElement, active: LeaderboardFilter): void {
-  container.querySelectorAll<HTMLButtonElement>('.lb-tab').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.filter === String(active));
   });
 }
 
@@ -249,7 +215,6 @@ function updateUI(snap: HudSnapshot): void {
   qrFansEl.textContent = String(snap.liveFans);
   qrStatusEl.textContent = snap.liveFans > 0 ? 'CROWD LINK LIVE' : 'CROWD LINK READY';
 
-  // Live Race Strip during multiplayer room match
   const showRace =
     showHud && Boolean(snap.room && snap.room.status === 'playing' && snap.room.players.length > 1);
   raceStrip.classList.toggle('hidden', !showRace);
@@ -273,9 +238,6 @@ function updateUI(snap: HudSnapshot): void {
   if (snap.phase === 'title') {
     modeBoothBtn.classList.toggle('active', snap.mode === 'booth');
     modeSoloBtn.classList.toggle('active', snap.mode === 'solo');
-    ([60, 90, 120] as MatchDuration[]).forEach((d) => {
-      durBtns[d].classList.toggle('active', snap.duration === d);
-    });
     qrPanel.classList.toggle('hidden', snap.mode !== 'booth');
 
     if (snap.roomError) {
@@ -285,11 +247,10 @@ function updateUI(snap: HudSnapshot): void {
       roomErrorEl.classList.add('hidden');
     }
 
-    syncFilterTabs(titleLbTabs, snap.lbFilter);
-    const boardKey = `t:${snap.lbFilter}:${snap.leaderboard.map((e) => `${e.id}:${e.score}`).join('|')}`;
+    const boardKey = `t:${snap.leaderboard.map((e) => `${e.id}:${e.score}`).join('|')}`;
     if (boardKey !== lastBoardKey) {
       lastBoardKey = boardKey;
-      renderLeaderboard(titleLeaderboard, snap.leaderboard, snap.lbFilter, 4);
+      renderLeaderboard(titleLeaderboard, snap.leaderboard, 4);
     }
     return;
   }
@@ -311,9 +272,6 @@ function updateUI(snap: HudSnapshot): void {
 
     lobbyModeBooth.classList.toggle('active', r.mode === 'booth');
     lobbyModeSolo.classList.toggle('active', r.mode === 'solo');
-    ([60, 90, 120] as MatchDuration[]).forEach((d) => {
-      lobbyDurBtns[d].classList.toggle('active', r.duration === d);
-    });
 
     lobbyPlayerCount.textContent = String(r.players.length);
     lobbyPlayers.innerHTML = '';
@@ -437,8 +395,7 @@ function updateUI(snap: HudSnapshot): void {
 
   if (snap.phase === 'gameover' && snap.gameover) {
     const g = snap.gameover;
-    goReason.textContent =
-      g.reason === 'time' ? `${g.duration}s MATCH COMPLETE` : `ELIMINATED · ${g.duration}s MATCH`;
+    goReason.textContent = g.reason === 'time' ? 'MATCH COMPLETE' : 'ELIMINATED';
     goScore.textContent = g.score.toLocaleString();
     goNewBest.classList.toggle('hidden', !g.isNewBest);
     goRounds.textContent = String(g.roundsCleared);
@@ -454,7 +411,7 @@ function updateUI(snap: HudSnapshot): void {
       goRoomList.innerHTML = '';
       snap.room.players.forEach((p, idx) => {
         const li = document.createElement('li');
-        li.className = `lb-row${p.id === snap.clientId ? ' is-me' : ''}`;
+        li.className = `lb-row lb-room-row${p.id === snap.clientId ? ' is-me' : ''}`;
         const r = document.createElement('span');
         r.className = 'lb-rank';
         r.textContent = `#${idx + 1}`;
@@ -479,21 +436,19 @@ function updateUI(snap: HudSnapshot): void {
     btnRestart.textContent = canRematch ? 'REMATCH' : 'WAITING FOR HOST';
     btnRestart.disabled = !canRematch;
 
-    syncFilterTabs(goLbTabs, snap.lbFilter);
-    const boardKey = `g:${g.entryId}:${snap.lbFilter}:${snap.leaderboard.map((e) => `${e.id}:${e.score}`).join('|')}`;
+    const boardKey = `g:${g.entryId}:${snap.leaderboard.map((e) => `${e.id}:${e.score}`).join('|')}`;
     if (boardKey !== lastBoardKey) {
       lastBoardKey = boardKey;
-      renderLeaderboard(goLeaderboard, snap.leaderboard, snap.lbFilter, 6, g.entryId);
+      renderLeaderboard(goLeaderboard, snap.leaderboard, 6, g.entryId);
     }
   }
 }
 
 const engine = new GameEngine(canvas, updateUI);
 
-// Pre-fill saved callsign if any
+// Pre-fill auto-generated (or previously saved) callsign directly in the input
 playerNameInput.value = engine.getPlayerTag();
 
-// Auto-fill room code from URL query (?room=XXXX)
 const urlRoom = new URLSearchParams(window.location.search).get('room');
 if (urlRoom) {
   joinCodeInput.value = urlRoom.toUpperCase().slice(0, 4);
@@ -501,22 +456,19 @@ if (urlRoom) {
 
 engine.startLoop();
 
-// Input listeners
 playerNameInput.addEventListener('input', () => {
   engine.clearRoomError();
   engine.setPlayerTag(playerNameInput.value);
 });
 
-btnRerollTitle.addEventListener('click', () => {
-  playerNameInput.value = engine.fillRandomTag();
+playerNameInput.addEventListener('blur', () => {
+  if (!engine.setPlayerTag(playerNameInput.value)) {
+    playerNameInput.value = engine.getPlayerTag();
+  }
 });
 
 modeBoothBtn.addEventListener('click', () => engine.setMode('booth'));
 modeSoloBtn.addEventListener('click', () => engine.setMode('solo'));
-([60, 90, 120] as MatchDuration[]).forEach((d) => {
-  durBtns[d].addEventListener('click', () => engine.setDuration(d));
-  lobbyDurBtns[d].addEventListener('click', () => engine.setDuration(d));
-});
 lobbyModeBooth.addEventListener('click', () => engine.setMode('booth'));
 lobbyModeSolo.addEventListener('click', () => engine.setMode('solo'));
 
@@ -530,16 +482,6 @@ joinCodeInput.addEventListener('keydown', (e) => {
 });
 btnLobbyStart.addEventListener('click', () => engine.startRoomMatch());
 btnLobbyLeave.addEventListener('click', () => engine.leaveRoom());
-
-[titleLbTabs, goLbTabs].forEach((container) => {
-  container.querySelectorAll<HTMLButtonElement>('.lb-tab').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const f = btn.dataset.filter;
-      if (f === 'all') engine.setLbFilter('all');
-      else engine.setLbFilter(Number(f) as MatchDuration);
-    });
-  });
-});
 
 btnRestart.addEventListener('click', () => engine.startRun(playerNameInput.value));
 btnHome.addEventListener('click', () => engine.returnToTitle());

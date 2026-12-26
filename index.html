@@ -114,7 +114,7 @@
           <h1 class="hero-title">BLITZ<span>5</span></h1>
           <p class="hero-sub">5-SECOND ESPORTS GAUNTLET · REAL MULTIPLAYER ROOMS · LIVE CROWD SABOTAGE</p>
 
-          <!-- Player Name / Callsign Entry -->
+          <!-- Player Name / Callsign Entry (auto-generated on load; edit directly) -->
           <div class="identity-row">
             <label class="callsign-box" for="player-name-input">
               <span>CALLSIGN</span>
@@ -122,24 +122,18 @@
                 id="player-name-input"
                 type="text"
                 maxlength="14"
-                placeholder="ENTER YOUR NAME"
+                placeholder="YOUR CALLSIGN"
                 autocomplete="off"
                 spellcheck="false"
               />
             </label>
-            <button id="btn-reroll-title" class="btn-dice" type="button" title="Random Callsign">RANDOM ↻</button>
           </div>
 
-          <!-- Mode + Match Length Controls (NO Endless) -->
+          <!-- Mode Control -->
           <div class="controls-row">
             <div class="seg-group" role="group" aria-label="Game Mode">
               <button id="mode-booth" class="seg-btn active" type="button">BOOTH CROWD</button>
               <button id="mode-solo" class="seg-btn" type="button">SOLO</button>
-            </div>
-            <div class="seg-group" role="group" aria-label="Match Length">
-              <button id="dur-60" class="seg-btn" type="button">60s</button>
-              <button id="dur-90" class="seg-btn active" type="button">90s</button>
-              <button id="dur-120" class="seg-btn" type="button">120s</button>
             </div>
           </div>
 
@@ -191,12 +185,7 @@
           <div class="deck-card board-card">
             <div class="deck-head">
               <span>LIVE LEADERBOARD</span>
-              <div class="lb-tabs" id="title-lb-tabs">
-                <button data-filter="all" class="lb-tab active" type="button">ALL</button>
-                <button data-filter="60" class="lb-tab" type="button">60s</button>
-                <button data-filter="90" class="lb-tab" type="button">90s</button>
-                <button data-filter="120" class="lb-tab" type="button">120s</button>
-              </div>
+              <span>TOP 4</span>
             </div>
             <ol id="title-leaderboard" class="lb-list"></ol>
           </div>
@@ -222,11 +211,6 @@
             <div class="seg-group">
               <button id="lobby-mode-booth" class="seg-btn active" type="button">BOOTH CROWD</button>
               <button id="lobby-mode-solo" class="seg-btn" type="button">SOLO</button>
-            </div>
-            <div class="seg-group">
-              <button id="lobby-dur-60" class="seg-btn" type="button">60s</button>
-              <button id="lobby-dur-90" class="seg-btn active" type="button">90s</button>
-              <button id="lobby-dur-120" class="seg-btn" type="button">120s</button>
             </div>
           </div>
 
@@ -317,12 +301,7 @@
 
           <div class="go-lb-head">
             <span>SAVED AS <strong id="go-tag">PLAYER</strong></span>
-            <div class="lb-tabs" id="go-lb-tabs">
-              <button data-filter="all" class="lb-tab active" type="button">ALL</button>
-              <button data-filter="60" class="lb-tab" type="button">60s</button>
-              <button data-filter="90" class="lb-tab" type="button">90s</button>
-              <button data-filter="120" class="lb-tab" type="button">120s</button>
-            </div>
+            <span>LEADERBOARD</span>
           </div>
 
           <ol id="go-leaderboard" class="lb-list go-board"></ol>
