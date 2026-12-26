@@ -1,111 +1,229 @@
 import { PALETTE } from '../types';
 import type { MicroGameContext, MicroGameInstance } from './index';
 
-interface DroneTarget {
+type DroneKind = 'normal' | 'gold' | 'trap';
+
+interface Drone {
   x: number;
   y: number;
+  vx: number;
+  vy: number;
+  baseX: number;
+  baseY: number;
   radius: number;
   spawnTime: number;
   age: number;
   hit: boolean;
   rot: number;
-  critStart: number;
-  critEnd: number;
+  kind: DroneKind;
+  phase: number;
+  orbitAmp: number;
+  orbitFreq: number;
+}
+
+interface LaserTrace {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+  life: number;
 }
 
 export class SnapMicroGame implements MicroGameInstance {
   public readonly id = 'snap' as const;
-  private targets: DroneTarget[] = [];
+  private drones: Drone[] = [];
+  private traces: LaserTrace[] = [];
   private elapsed = 0;
   private hits = 0;
   private crits = 0;
-  private totalTargets = 3;
+  private requiredHits = 4;
+  private trapsHit = 0;
+  private speedPenalty = 0;
 
   public init(ctx: MicroGameContext): void {
-    this.targets = [];
+    this.drones = [];
+    this.traces = [];
     this.elapsed = 0;
     this.hits = 0;
     this.crits = 0;
-    this.totalTargets = ctx.twist?.id === 'swarm' ? 4 : 3;
+    this.trapsHit = 0;
+    this.speedPenalty = 0;
 
+    const isSwarm = ctx.twist?.id === 'swarm';
+    this.requiredHits = isSwarm ? 5 : ctx.tier >= 2 ? 5 : 4;
     const { x, y, w, h } = ctx.bounds;
-    const isTight = ctx.twist?.id === 'swarm';
-    const baseRadius = Math.max(30, Math.min(w, h) * (isTight ? 0.092 : 0.112));
-    const padX = baseRadius + 32;
-    const padY = baseRadius + 32;
-    const minDist = baseRadius * 2.55;
+    const baseR = Math.max(26, Math.min(w, h) * (isSwarm ? 0.08 : 0.095));
+    const speed = Math.min(1.75, ctx.speedMult);
 
-    for (let i = 0; i < this.totalTargets; i++) {
-      let tx = x + w / 2;
-      let ty = y + h / 2;
-      for (let attempt = 0; attempt < 40; attempt++) {
+    const spawnSafe = (existing: Drone[], radius: number): { px: number; py: number } => {
+      const padX = radius + 48;
+      const padY = radius + 42;
+      for (let a = 0; a < 40; a++) {
         const cx = x + padX + Math.random() * Math.max(10, w - padX * 2);
         const cy = y + padY + Math.random() * Math.max(10, h - padY * 2);
-        if (!this.targets.some((t) => Math.hypot(t.x - cx, t.y - cy) < minDist)) {
-          tx = cx;
-          ty = cy;
-          break;
+        if (!existing.some((d) => Math.hypot(d.x - cx, d.y - cy) < radius * 2.55)) {
+          return { px: cx, py: cy };
         }
       }
-      this.targets.push({
-        x: tx,
-        y: ty,
-        radius: baseRadius,
-        spawnTime: i * 0.15,
+      return { px: x + w / 2, py: y + h / 2 };
+    };
+
+    // Real moving target drones (mix of horizontal drift + orbital weave)
+    for (let i = 0; i < this.requiredHits; i++) {
+      const isGold = i === this.requiredHits - 1;
+      const r = isGold ? baseR * 0.88 : baseR;
+      const { px, py } = spawnSafe(this.drones, r);
+      const driftAngle = Math.random() * Math.PI * 2;
+      const baseSpd = (isGold ? 165 : 70 + ctx.tier * 20) * speed;
+      this.drones.push({
+        x: px,
+        y: py,
+        baseX: px,
+        baseY: py,
+        vx: Math.cos(driftAngle) * baseSpd,
+        vy: Math.sin(driftAngle) * baseSpd * (isGold ? 0.35 : 0.72),
+        radius: r,
+        spawnTime: i < 2 ? i * 0.12 : 0.25 + (i - 2) * 0.22,
         age: 0,
         hit: false,
         rot: Math.random() * Math.PI * 2,
-        critStart: 0.18,
-        critEnd: 0.96,
+        kind: isGold ? 'gold' : 'normal',
+        phase: Math.random() * Math.PI * 2,
+        orbitAmp: isGold ? 18 : 10 + ctx.tier * 3,
+        orbitFreq: isGold ? 4.2 : 2.3 + Math.random() * 1.4,
+      });
+    }
+
+    // Decoy red X trap drones (punishes blind spam clicking!)
+    const trapCount = isSwarm || ctx.tier >= 2 ? 2 : 1;
+    for (let t = 0; t < trapCount; t++) {
+      const r = baseR * 0.92;
+      const { px, py } = spawnSafe(this.drones, r);
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 85 * speed;
+      this.drones.push({
+        x: px,
+        y: py,
+        baseX: px,
+        baseY: py,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        radius: r,
+        spawnTime: 0.18 + t * 0.28,
+        age: 0,
+        hit: false,
+        rot: 0,
+        kind: 'trap',
+        phase: Math.random() * Math.PI * 2,
+        orbitAmp: 8,
+        orbitFreq: 2.8,
       });
     }
   }
 
-  public update(dt: number, _timeLeft: number, _ctx: MicroGameContext) {
+  public update(dt: number, _timeLeft: number, ctx: MicroGameContext) {
     this.elapsed += dt;
-    for (const t of this.targets) {
-      if (!t.hit && this.elapsed >= t.spawnTime) {
-        t.age += dt;
-        t.rot += dt * 1.1;
+    const { x, y, w, h } = ctx.bounds;
+
+    for (let i = this.traces.length - 1; i >= 0; i--) {
+      this.traces[i].life -= dt;
+      if (this.traces[i].life <= 0) this.traces.splice(i, 1);
+    }
+
+    for (const d of this.drones) {
+      if (d.hit || this.elapsed < d.spawnTime) continue;
+      d.age += dt;
+      d.rot += dt * (d.kind === 'gold' ? 3.2 : d.kind === 'trap' ? -1.8 : 1.4);
+
+      d.baseX += d.vx * dt;
+      d.baseY += d.vy * dt;
+
+      const pad = d.radius + 20;
+      if (d.baseX < x + pad) {
+        d.baseX = x + pad;
+        d.vx = Math.abs(d.vx);
+      } else if (d.baseX > x + w - pad) {
+        d.baseX = x + w - pad;
+        d.vx = -Math.abs(d.vx);
       }
+      if (d.baseY < y + pad + 18) {
+        d.baseY = y + pad + 18;
+        d.vy = Math.abs(d.vy);
+      } else if (d.baseY > y + h - pad) {
+        d.baseY = y + h - pad;
+        d.vy = -Math.abs(d.vy);
+      }
+
+      d.x = d.baseX + Math.sin(d.age * d.orbitFreq + d.phase) * d.orbitAmp;
+      d.y = d.baseY + Math.cos(d.age * d.orbitFreq * 0.8 + d.phase) * d.orbitAmp * 0.6;
     }
     return null;
   }
 
   public onPointerDown(px: number, py: number, ctx: MicroGameContext) {
-    for (let i = this.targets.length - 1; i >= 0; i--) {
-      const t = this.targets[i];
-      if (t.hit || this.elapsed < t.spawnTime) continue;
-      if (Math.hypot(px - t.x, py - t.y) <= t.radius * 1.2) {
-        t.hit = true;
-        this.hits++;
-        const isCrit = t.age >= t.critStart && t.age <= t.critEnd;
-        if (isCrit) {
-          this.crits++;
-          ctx.audio.playCrit();
-          ctx.fx.addHitstop(0.042);
-          ctx.fx.shake(8);
-          ctx.fx.ring(t.x, t.y, PALETTE.gold, t.radius * 2.6, 5, 0.34);
-          ctx.fx.burst(t.x, t.y, PALETTE.gold, 22, 320, 'shard');
-          ctx.fx.burst(t.x, t.y, PALETTE.white, 8, 220, 'circle', 60);
-          ctx.fx.popup(t.x, t.y - t.radius * 0.72, 'CRIT! +60', PALETTE.gold, 22);
-        } else {
-          ctx.audio.playHit(this.hits + 1);
-          ctx.fx.shake(4.5);
-          ctx.fx.ring(t.x, t.y, PALETTE.skyBright, t.radius * 2.2, 4, 0.28);
-          ctx.fx.burst(t.x, t.y, PALETTE.skyBright, 16, 250, 'shard');
-          ctx.fx.popup(t.x, t.y - t.radius * 0.65, 'KILL!', PALETTE.ice, 19);
+    const gunX = ctx.bounds.x + ctx.bounds.w / 2;
+    const gunY = ctx.bounds.y + ctx.bounds.h + 12;
+
+    for (let i = this.drones.length - 1; i >= 0; i--) {
+      const d = this.drones[i];
+      if (d.hit || this.elapsed < d.spawnTime) continue;
+      if (Math.hypot(px - d.x, py - d.y) <= d.radius * 1.2) {
+        d.hit = true;
+
+        if (d.kind === 'trap') {
+          this.trapsHit++;
+          this.speedPenalty += 1;
+          this.traces.push({ x1: gunX, y1: gunY, x2: px, y2: py, color: PALETTE.coral, life: 0.16 });
+          ctx.audio.playFail();
+          ctx.fx.shake(12);
+          ctx.fx.flash(PALETTE.coral, 0.25);
+          ctx.fx.ring(d.x, d.y, PALETTE.coral, d.radius * 2.5, 5, 0.3);
+          ctx.fx.burst(d.x, d.y, PALETTE.coral, 20, 290, 'shard');
+          ctx.fx.popup(d.x, d.y - d.radius, 'DECOY!', PALETTE.coral, 22);
+          if (this.trapsHit >= 2) {
+            return { success: false, bonusPoints: 0, callout: 'TRAPPED!' };
+          }
+          return null;
         }
 
-        if (this.hits >= this.totalTargets) {
+        this.hits++;
+        const isGold = d.kind === 'gold';
+        const isFast = d.age < 1.05;
+        const traceCol = isGold ? PALETTE.gold : PALETTE.ice;
+        this.traces.push({ x1: gunX, y1: gunY, x2: d.x, y2: d.y, color: traceCol, life: 0.14 });
+
+        if (isGold || isFast) {
+          this.crits++;
+          ctx.audio.playCrit();
+          ctx.fx.addHitstop(0.036);
+          ctx.fx.shake(isGold ? 9 : 6.5);
+          ctx.fx.ring(d.x, d.y, PALETTE.gold, d.radius * 2.6, 5, 0.34);
+          ctx.fx.burst(d.x, d.y, PALETTE.gold, isGold ? 26 : 18, 320, 'shard');
+          ctx.fx.popup(
+            d.x,
+            d.y - d.radius * 0.72,
+            isGold ? 'OVERDRIVE +100' : 'SNAP CRIT +55',
+            PALETTE.gold,
+            21
+          );
+        } else {
+          ctx.audio.playHit(this.hits + 1);
+          ctx.fx.shake(4);
+          ctx.fx.ring(d.x, d.y, PALETTE.skyBright, d.radius * 2.1, 4, 0.26);
+          ctx.fx.burst(d.x, d.y, PALETTE.skyBright, 15, 240, 'shard');
+        }
+
+        if (this.hits >= this.requiredHits) {
+          const bonus = Math.max(0, this.crits * 55 + 45 - this.speedPenalty * 50);
           return {
             success: true,
-            bonusPoints: this.crits * 60 + 40,
+            bonusPoints: bonus,
             callout:
-              this.crits === this.totalTargets
-                ? 'ACE!'
-                : this.crits > 0
-                  ? 'DEADEYE!'
+              this.trapsHit === 0 && this.crits >= this.requiredHits - 1
+                ? 'DEADEYE!'
+                : this.trapsHit > 0
+                  ? 'RECOVERED!'
                   : 'CLEARED!',
           };
         }
@@ -113,87 +231,119 @@ export class SnapMicroGame implements MicroGameInstance {
       }
     }
 
-    ctx.fx.ring(px, py, 'rgba(255, 61, 94, 0.68)', 28, 2, 0.22);
-    ctx.fx.shake(2.5);
+    // Missed shot trace
+    this.traces.push({ x1: gunX, y1: gunY, x2: px, y2: py, color: 'rgba(147,238,255,0.45)', life: 0.1 });
+    ctx.fx.ring(px, py, 'rgba(255, 61, 94, 0.55)', 24, 2, 0.18);
     return null;
   }
 
   public render(c: CanvasRenderingContext2D, _timeLeft: number, ctx: MicroGameContext): void {
+    // Muzzle laser traces
+    for (const tr of this.traces) {
+      const a = Math.max(0, tr.life / 0.16);
+      c.save();
+      c.globalAlpha = a;
+      c.strokeStyle = tr.color;
+      c.lineWidth = 4 * a + 1;
+      c.beginPath();
+      c.moveTo(tr.x1, tr.y1);
+      c.lineTo(tr.x2, tr.y2);
+      c.stroke();
+      c.restore();
+    }
+
     // Diegetic target count diamonds
     const pillY = ctx.bounds.y + 18;
     const cx = ctx.bounds.x + ctx.bounds.w / 2;
-    for (let i = 0; i < this.totalTargets; i++) {
+    for (let i = 0; i < this.requiredHits; i++) {
       const done = i < this.hits;
       c.save();
-      c.translate(cx + (i - (this.totalTargets - 1) / 2) * 32, pillY);
+      c.translate(cx + (i - (this.requiredHits - 1) / 2) * 30, pillY);
       c.rotate(Math.PI / 4);
       c.fillStyle = done ? PALETTE.mint : 'rgba(12, 21, 40, 0.9)';
       c.strokeStyle = done ? PALETTE.mint : 'rgba(147, 238, 255, 0.45)';
       c.lineWidth = 2;
-      c.fillRect(-7, -7, 14, 14);
-      c.strokeRect(-7, -7, 14, 14);
+      c.fillRect(-6.5, -6.5, 13, 13);
+      c.strokeRect(-6.5, -6.5, 13, 13);
       c.restore();
     }
 
-    // Armored holographic hex-drone targets
-    for (const t of this.targets) {
-      if (this.elapsed < t.spawnTime || t.hit) continue;
-      const pop = Math.min(1, t.age / 0.16);
-      const r = t.radius * (0.55 + Math.sin(pop * Math.PI * 0.72) * 0.52);
-      const inCrit = t.age >= t.critStart && t.age <= t.critEnd;
-      const critRatio = Math.max(0, 1 - t.age / (t.critEnd + 0.14));
-      const coreColor = inCrit ? PALETTE.gold : PALETTE.skyBright;
+    // Render drones
+    for (const d of this.drones) {
+      if (d.hit || this.elapsed < d.spawnTime) continue;
+      const pop = Math.min(1, d.age / 0.16);
+      const r = d.radius * (0.5 + Math.sin(pop * Math.PI * 0.72) * 0.56);
 
       c.save();
-      c.translate(t.x, t.y);
+      c.translate(d.x, d.y);
 
-      // Ambient plasma glow halo
+      if (d.kind === 'trap') {
+        // Pulsing Crimson Decoy Hazard (DO NOT SHOOT!)
+        const pulse = (Math.sin(this.elapsed * 12) + 1) / 2;
+        c.strokeStyle = `rgba(255, 61, 94, ${0.45 + pulse * 0.5})`;
+        c.lineWidth = 3;
+        c.setLineDash([6, 5]);
+        c.beginPath();
+        c.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+
+        c.fillStyle = '#2B0A14';
+        c.strokeStyle = PALETTE.coral;
+        c.lineWidth = 3;
+        c.beginPath();
+        this.drawHex(c, 0, 0, r * 0.85);
+        c.fill();
+        c.stroke();
+
+        // Crisp hazard X
+        c.strokeStyle = PALETTE.white;
+        c.lineWidth = 5;
+        c.lineCap = 'square';
+        c.beginPath();
+        c.moveTo(-r * 0.34, -r * 0.34);
+        c.lineTo(r * 0.34, r * 0.34);
+        c.moveTo(r * 0.34, -r * 0.34);
+        c.lineTo(-r * 0.34, r * 0.34);
+        c.stroke();
+        c.restore();
+        continue;
+      }
+
+      const isGold = d.kind === 'gold';
+      const coreColor = isGold ? PALETTE.gold : PALETTE.skyBright;
+
       const halo = c.createRadialGradient(0, 0, r * 0.1, 0, 0, r * 1.55);
-      halo.addColorStop(0, inCrit ? 'rgba(255, 206, 79, 0.34)' : 'rgba(0, 174, 239, 0.28)');
+      halo.addColorStop(0, isGold ? 'rgba(255, 206, 79, 0.4)' : 'rgba(0, 174, 239, 0.3)');
       halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
       c.fillStyle = halo;
       c.beginPath();
       c.arc(0, 0, r * 1.55, 0, Math.PI * 2);
       c.fill();
 
-      // Shrinking locking calipers (Gold CRIT window)
-      if (critRatio > 0.03) {
-        const cr = r * (1.06 + critRatio * 0.72);
-        c.strokeStyle = inCrit ? PALETTE.gold : PALETTE.ice;
-        c.lineWidth = inCrit ? 3.5 : 2;
-        for (let k = 0; k < 4; k++) {
-          const a = k * (Math.PI / 2) + Math.PI / 4;
-          c.beginPath();
-          c.arc(0, 0, cr, a - 0.34, a + 0.34);
-          c.stroke();
-        }
-      }
-
-      // Armored rotating chassis segments (brushed gunmetal look)
+      // Rotating armored segments
       c.save();
-      c.rotate(t.rot);
+      c.rotate(d.rot);
       for (let s = 0; s < 3; s++) {
-        const a0 = (s * Math.PI * 2) / 3 + 0.16;
-        const a1 = a0 + 1.55;
-        c.strokeStyle = '#1D2D48';
-        c.lineWidth = 11;
+        const a0 = (s * Math.PI * 2) / 3 + 0.18;
+        const a1 = a0 + 1.5;
+        c.strokeStyle = isGold ? '#4D3B10' : '#1D2D48';
+        c.lineWidth = 10;
         c.beginPath();
         c.arc(0, 0, r * 0.94, a0, a1);
         c.stroke();
-
-        c.strokeStyle = inCrit ? PALETTE.gold : '#6E91B8';
+        c.strokeStyle = coreColor;
         c.lineWidth = 2;
         c.beginPath();
-        c.arc(0, 0, r * 1.01, a0 + 0.05, a1 - 0.05);
+        c.arc(0, 0, r * 1.02, a0 + 0.05, a1 - 0.05);
         c.stroke();
       }
       c.restore();
 
-      // Metallic beveled dark plate
-      const plate = c.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.08, 0, 0, r * 0.85);
-      plate.addColorStop(0, '#2B3E5F');
-      plate.addColorStop(0.55, '#101B30');
-      plate.addColorStop(1, '#070C17');
+      // Metallic hex core
+      const plate = c.createRadialGradient(-r * 0.25, -r * 0.25, 4, 0, 0, r * 0.85);
+      plate.addColorStop(0, isGold ? '#6C541A' : '#2B3E5F');
+      plate.addColorStop(1, '#080E1B');
       c.fillStyle = plate;
       c.beginPath();
       this.drawHex(c, 0, 0, r * 0.8);
@@ -202,26 +352,15 @@ export class SnapMicroGame implements MicroGameInstance {
       c.lineWidth = 2.5;
       c.stroke();
 
-      // Glowing iris shutter core
-      c.strokeStyle = PALETTE.white;
-      c.lineWidth = 2;
+      c.fillStyle = PALETTE.white;
       c.beginPath();
-      c.arc(0, 0, r * 0.42, 0, Math.PI * 2);
-      c.stroke();
-
-      const coreGrad = c.createRadialGradient(0, 0, 2, 0, 0, r * 0.34);
-      coreGrad.addColorStop(0, PALETTE.white);
-      coreGrad.addColorStop(0.45, coreColor);
-      coreGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      c.fillStyle = coreGrad;
-      c.beginPath();
-      c.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+      c.arc(0, 0, r * 0.24, 0, Math.PI * 2);
       c.fill();
 
       c.restore();
     }
 
-    // Tactical esports reticle following pointer
+    // Tactical reticle
     if (ctx.input.pointerInside) {
       const px = ctx.input.pointerX;
       const py = ctx.input.pointerY;

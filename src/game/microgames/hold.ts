@@ -9,15 +9,24 @@ interface OrbitalStrike {
   duration: number;
   exploded: boolean;
   flash: number;
+  hitChecked: boolean;
+}
+
+interface EnergyOrb {
+  x: number;
+  y: number;
+  life: number;
+  taken: boolean;
 }
 
 export class HoldMicroGame implements MicroGameInstance {
   public readonly id = 'hold' as const;
   private beaconX = 0.5;
   private beaconY = 0.52;
-  private beaconVX = 0.14;
-  private beaconVY = 0.09;
-  private beaconR = 78;
+  private beaconVX = 0.16;
+  private beaconVY = 0.11;
+  private baseR = 88;
+  private beaconR = 88;
 
   private playerX = 0.5;
   private playerY = 0.52;
@@ -27,7 +36,12 @@ export class HoldMicroGame implements MicroGameInstance {
   private charge = 0;
   private inside = true;
   private strikes: OrbitalStrike[] = [];
-  private strikeTimer = 0.7;
+  private orbs: EnergyOrb[] = [];
+  private strikeTimer = 0.72;
+  private orbTimer = 0.8;
+  private hitInvuln = 0;
+  private hitsTaken = 0;
+  private orbsGrabbed = 0;
   private usingPointer = false;
   private lastPX: number | null = null;
   private lastPY: number | null = null;
@@ -36,13 +50,14 @@ export class HoldMicroGame implements MicroGameInstance {
   public init(ctx: MicroGameContext): void {
     this.beaconX = 0.5;
     this.beaconY = 0.52;
-    const speed = 0.11 + (ctx.tier - 1) * 0.025;
+    const speed = 0.15 + (ctx.tier - 1) * 0.032;
     const ang = Math.random() * Math.PI * 2;
     this.beaconVX = Math.cos(ang) * speed;
     this.beaconVY = Math.sin(ang) * speed;
 
     const isTight = ctx.twist?.id === 'swarm';
-    this.beaconR = Math.max(54, Math.min(ctx.bounds.w, ctx.bounds.h) * (isTight ? 0.145 : 0.195));
+    this.baseR = Math.max(60, Math.min(ctx.bounds.w, ctx.bounds.h) * (isTight ? 0.16 : 0.215));
+    this.beaconR = this.baseR;
 
     this.playerX = 0.5;
     this.playerY = 0.52;
@@ -51,21 +66,31 @@ export class HoldMicroGame implements MicroGameInstance {
     this.charge = 0;
     this.inside = true;
     this.strikes = [];
-    this.strikeTimer = 0.5;
+    this.orbs = [];
+    this.strikeTimer = 0.65;
+    this.orbTimer = 0.75;
+    this.hitInvuln = 0;
+    this.hitsTaken = 0;
+    this.orbsGrabbed = 0;
     this.usingPointer = false;
     this.lastPX = null;
     this.lastPY = null;
   }
 
   public update(dt: number, _timeLeft: number, ctx: MicroGameContext) {
-    this.rot += dt * 0.7;
+    this.rot += dt * (0.85 + this.charge * 0.9);
+    if (this.hitInvuln > 0) this.hitInvuln = Math.max(0, this.hitInvuln - dt);
+
     const { x, y, w, h } = ctx.bounds;
     const mirrored = ctx.twist?.id === 'mirror';
 
+    // Beacon smoothly tightens slightly as charge climbs!
+    this.beaconR = this.baseR * (1 - this.charge * 0.22);
+
     const padNormX = (this.beaconR + 28) / Math.max(1, w);
     const padNormY = (this.beaconR + 34) / Math.max(1, h);
-    this.beaconX += this.beaconVX * Math.min(1.42, ctx.speedMult) * dt;
-    this.beaconY += this.beaconVY * Math.min(1.42, ctx.speedMult) * dt;
+    this.beaconX += this.beaconVX * Math.min(1.48, ctx.speedMult) * dt;
+    this.beaconY += this.beaconVY * Math.min(1.48, ctx.speedMult) * dt;
 
     if (this.beaconX < padNormX) {
       this.beaconX = padNormX;
@@ -93,8 +118,8 @@ export class HoldMicroGame implements MicroGameInstance {
       this.usingPointer = false;
       const len = Math.hypot(dx, dy) || 1;
       const flip = mirrored ? -1 : 1;
-      this.targetX = Math.max(0.05, Math.min(0.95, this.targetX + (dx / len) * flip * 0.85 * dt));
-      this.targetY = Math.max(0.08, Math.min(0.92, this.targetY + (dy / len) * flip * 0.85 * dt));
+      this.targetX = Math.max(0.05, Math.min(0.95, this.targetX + (dx / len) * flip * 0.9 * dt));
+      this.targetY = Math.max(0.08, Math.min(0.92, this.targetY + (dy / len) * flip * 0.9 * dt));
     } else if (ctx.input.pointerInside) {
       const moved =
         this.lastPX === null ||
@@ -115,8 +140,8 @@ export class HoldMicroGame implements MicroGameInstance {
       }
     }
 
-    this.playerX += (this.targetX - this.playerX) * Math.min(1, dt * 19);
-    this.playerY += (this.targetY - this.playerY) * Math.min(1, dt * 19);
+    this.playerX += (this.targetX - this.playerX) * Math.min(1, dt * 21);
+    this.playerY += (this.targetY - this.playerY) * Math.min(1, dt * 21);
 
     const bx = x + this.beaconX * w;
     const by = y + this.beaconY * h;
@@ -126,29 +151,68 @@ export class HoldMicroGame implements MicroGameInstance {
     this.inside = Math.hypot(px - bx, py - by) <= this.beaconR + 8;
 
     if (this.inside) {
-      this.charge += dt * 0.34;
-      if (Math.random() < dt * 18) {
-        ctx.fx.burst(px, py, PALETTE.mint, 1, 100, 'circle', -50);
+      this.charge += dt * 0.3;
+      if (Math.random() < dt * 16) {
+        ctx.fx.burst(px, py, PALETTE.mint, 1, 95, 'circle', -45);
       }
     } else {
       this.charge = Math.max(0, this.charge - dt * 0.14);
     }
 
+    // Bonus Charge Orbs spawning inside the dome edge (risk-reward pickups!)
+    this.orbTimer -= dt;
+    if (this.orbTimer <= 0 && this.orbs.length < 2) {
+      this.orbTimer = 1.4;
+      const a = Math.random() * Math.PI * 2;
+      const r = this.beaconR * (0.45 + Math.random() * 0.35);
+      this.orbs.push({
+        x: bx + Math.cos(a) * r,
+        y: by + Math.sin(a) * r,
+        life: 2.8,
+        taken: false,
+      });
+    }
+
+    for (let i = this.orbs.length - 1; i >= 0; i--) {
+      const o = this.orbs[i];
+      o.life -= dt;
+      if (o.life <= 0) {
+        this.orbs.splice(i, 1);
+        continue;
+      }
+      if (Math.hypot(px - o.x, py - o.y) < 26) {
+        o.taken = true;
+        this.orbsGrabbed++;
+        this.charge = Math.min(1, this.charge + 0.18);
+        ctx.audio.playCrit();
+        ctx.fx.ring(o.x, o.y, PALETTE.gold, 56, 3, 0.25);
+        ctx.fx.burst(o.x, o.y, PALETTE.gold, 14, 210, 'shard');
+        ctx.fx.popup(o.x, o.y - 18, '+18% BOOST!', PALETTE.gold, 18);
+        this.orbs.splice(i, 1);
+      }
+    }
+
+    // REAL Threat: Orbital strikes target directly near/inside the beacon!
     this.strikeTimer -= dt;
     if (this.strikeTimer <= 0) {
-      this.strikeTimer = Math.max(0.5, 0.92 / ctx.speedMult);
-      const ang = Math.random() * Math.PI * 2;
-      const dist = this.beaconR + 72 + Math.random() * 90;
-      const hx = Math.max(x + 42, Math.min(x + w - 42, bx + Math.cos(ang) * dist));
-      const hy = Math.max(y + 42, Math.min(y + h - 42, by + Math.sin(ang) * dist));
+      this.strikeTimer = Math.max(0.62, 1.02 / ctx.speedMult);
+      const aimAtPlayer = Math.random() < 0.72;
+      const sx = aimAtPlayer
+        ? px + (Math.random() - 0.5) * 32
+        : bx + (Math.random() - 0.5) * this.beaconR * 1.4;
+      const sy = aimAtPlayer
+        ? py + (Math.random() - 0.5) * 32
+        : by + (Math.random() - 0.5) * this.beaconR * 1.4;
+
       this.strikes.push({
-        x: hx,
-        y: hy,
-        radius: 56,
+        x: Math.max(x + 36, Math.min(x + w - 36, sx)),
+        y: Math.max(y + 36, Math.min(y + h - 36, sy)),
+        radius: 44,
         timer: 0,
-        duration: 0.62,
+        duration: 0.85,
         exploded: false,
-        flash: 0.28,
+        flash: 0.26,
+        hitChecked: false,
       });
     }
 
@@ -159,9 +223,23 @@ export class HoldMicroGame implements MicroGameInstance {
         if (s.timer >= s.duration) {
           s.exploded = true;
           ctx.audio.playSlam();
-          ctx.fx.shake(5);
-          ctx.fx.ring(s.x, s.y, PALETTE.coral, s.radius * 1.45, 3, 0.28);
-          ctx.fx.burst(s.x, s.y, PALETTE.coral, 12, 190, 'shard');
+          ctx.fx.shake(7);
+          ctx.fx.ring(s.x, s.y, PALETTE.coral, s.radius * 1.5, 4, 0.28);
+          ctx.fx.burst(s.x, s.y, PALETTE.coral, 14, 210, 'shard');
+
+          if (!s.hitChecked && this.hitInvuln <= 0 && Math.hypot(px - s.x, py - s.y) < s.radius) {
+            s.hitChecked = true;
+            this.hitsTaken++;
+            this.hitInvuln = 0.55;
+            this.charge = Math.max(0, this.charge - 0.22);
+            ctx.audio.playFail();
+            ctx.fx.flash(PALETTE.coral, 0.3);
+            ctx.fx.shake(14);
+            ctx.fx.popup(px, py - 24, 'HIT! -22%', PALETTE.coral, 21);
+            if (this.hitsTaken >= 3) {
+              return { success: false, bonusPoints: 0, callout: 'OVERWHELMED!' };
+            }
+          }
         }
       } else {
         s.flash -= dt;
@@ -172,8 +250,12 @@ export class HoldMicroGame implements MicroGameInstance {
     if (this.charge >= 1) {
       ctx.audio.playCrit();
       ctx.fx.ring(bx, by, PALETTE.mint, this.beaconR * 2.3, 6, 0.42);
-      ctx.fx.burst(bx, by, PALETTE.mint, 30, 320, 'shard');
-      return { success: true, bonusPoints: 80, callout: 'CAPTURED!' };
+      ctx.fx.burst(bx, by, PALETTE.mint, 32, 330, 'shard');
+      return {
+        success: true,
+        bonusPoints: 70 + this.orbsGrabbed * 50,
+        callout: this.hitsTaken === 0 ? 'UNTOUCHED!' : 'CAPTURED!',
+      };
     }
     return null;
   }
@@ -185,38 +267,45 @@ export class HoldMicroGame implements MicroGameInstance {
     const px = x + this.playerX * w;
     const py = y + this.playerY * h;
 
-    // Orbital laser artillery strikes firing from overhead trusses
+    // Bonus charge orbs
+    for (const o of this.orbs) {
+      c.save();
+      c.translate(o.x, o.y);
+      c.rotate(this.rot * 2);
+      c.fillStyle = PALETTE.gold;
+      c.strokeStyle = PALETTE.white;
+      c.lineWidth = 2;
+      c.fillRect(-8, -8, 16, 16);
+      c.strokeRect(-8, -8, 16, 16);
+      c.restore();
+    }
+
+    // Orbital laser artillery strikes (REAL dodgeable hazards!)
     for (const s of this.strikes) {
       c.save();
       if (!s.exploded) {
         const t = s.timer / s.duration;
         c.strokeStyle = PALETTE.coral;
-        c.lineWidth = 2;
-        c.globalAlpha = 0.32 + t * 0.6;
+        c.lineWidth = 2.5;
+        c.globalAlpha = 0.45 + t * 0.55;
         c.beginPath();
         c.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
         c.stroke();
 
-        // Targeting cross ticks
         c.fillStyle = PALETTE.coral;
-        c.globalAlpha = 0.1 + t * 0.22;
+        c.globalAlpha = 0.14 + t * 0.34;
         c.beginPath();
         c.arc(s.x, s.y, s.radius * t, 0, Math.PI * 2);
         c.fill();
       } else {
-        const a = Math.max(0, s.flash / 0.28);
-        // Vertical orbital beam from stadium ceiling
+        const a = Math.max(0, s.flash / 0.26);
         const beamGrad = c.createLinearGradient(s.x, y, s.x, s.y);
         beamGrad.addColorStop(0, 'rgba(255, 61, 94, 0)');
-        beamGrad.addColorStop(1, `rgba(255, 61, 94, ${a * 0.85})`);
+        beamGrad.addColorStop(1, `rgba(255, 61, 94, ${a * 0.9})`);
         c.fillStyle = beamGrad;
         c.fillRect(s.x - 16 * a, y, 32 * a, s.y - y);
-
-        c.fillStyle = `rgba(255, 255, 255, ${a * 0.7})`;
-        c.fillRect(s.x - 5 * a, y, 10 * a, s.y - y);
-
         c.fillStyle = PALETTE.coral;
-        c.globalAlpha = a * 0.65;
+        c.globalAlpha = a * 0.72;
         c.beginPath();
         c.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
         c.fill();
@@ -224,17 +313,16 @@ export class HoldMicroGame implements MicroGameInstance {
       c.restore();
     }
 
-    // Forcefield hex pylon dome
+    // Pylon forcefield dome
     c.save();
     const glow = c.createRadialGradient(bx, by, 8, bx, by, this.beaconR * 1.3);
-    glow.addColorStop(0, this.inside ? 'rgba(43, 242, 162, 0.28)' : 'rgba(255, 61, 94, 0.22)');
+    glow.addColorStop(0, this.inside ? 'rgba(43, 242, 162, 0.26)' : 'rgba(255, 61, 94, 0.2)');
     glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     c.fillStyle = glow;
     c.beginPath();
     c.arc(bx, by, this.beaconR * 1.3, 0, Math.PI * 2);
     c.fill();
 
-    // Rotating armored boundary brackets
     c.save();
     c.translate(bx, by);
     c.rotate(this.rot);
@@ -248,7 +336,6 @@ export class HoldMicroGame implements MicroGameInstance {
     }
     c.restore();
 
-    // Segmented diegetic charge arc
     const totalSegs = 24;
     const filledSegs = Math.floor(this.charge * totalSegs);
     for (let i = 0; i < totalSegs; i++) {
@@ -261,23 +348,17 @@ export class HoldMicroGame implements MicroGameInstance {
       c.stroke();
     }
 
-    // Central orbital pylon core
     c.fillStyle = '#182842';
     c.strokeStyle = this.inside ? PALETTE.mint : PALETTE.coral;
     c.lineWidth = 2;
     c.beginPath();
-    c.arc(bx, by, 16, 0, Math.PI * 2);
+    c.arc(bx, by, 15, 0, Math.PI * 2);
     c.fill();
     c.stroke();
-    c.fillStyle = this.inside ? PALETTE.mint : PALETTE.coral;
-    c.beginPath();
-    c.arc(bx, by, 7, 0, Math.PI * 2);
-    c.fill();
 
-    // Energy tether connecting player to pylon core while charging!
     if (this.inside) {
-      c.strokeStyle = 'rgba(43, 242, 162, 0.72)';
-      c.lineWidth = 3;
+      c.strokeStyle = 'rgba(43, 242, 162, 0.65)';
+      c.lineWidth = 2.5;
       c.beginPath();
       c.moveTo(bx, by);
       c.lineTo(px, py);
@@ -291,10 +372,13 @@ export class HoldMicroGame implements MicroGameInstance {
     c.fillText(`${Math.round(this.charge * 100)}%`, bx, by - this.beaconR - 26);
     c.restore();
 
-    // Player tactical shield drone marker
+    // Player marker (flashes briefly during invuln)
     c.save();
     c.translate(px, py);
     c.rotate(Math.PI / 4);
+    if (this.hitInvuln > 0 && Math.floor(this.hitInvuln * 20) % 2 === 0) {
+      c.globalAlpha = 0.45;
+    }
     c.fillStyle = this.inside ? PALETTE.white : PALETTE.coral;
     c.strokeStyle = this.inside ? PALETTE.mint : PALETTE.white;
     c.lineWidth = 2.5;

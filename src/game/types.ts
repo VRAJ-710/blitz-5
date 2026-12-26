@@ -120,18 +120,18 @@ export const MICROGAME_META: Record<MicroGameId, MicroGameMeta> = {
   snap: {
     id: 'snap',
     command: 'SNAP!',
-    hint: 'LOCK 3 DRONES',
+    hint: 'DRONES ONLY · AVOID RED X',
     accent: PALETTE.skyBright,
     code: '01',
-    baseDuration: 5.0,
+    baseDuration: 5.4,
   },
   dodge: {
     id: 'dodge',
     command: 'DODGE!',
-    hint: 'THREAD LASER GATES',
+    hint: 'MOVE · SPACE TO DASH',
     accent: PALETTE.coral,
     code: '02',
-    baseDuration: 5.2,
+    baseDuration: 5.6,
   },
   fake: {
     id: 'fake',
@@ -152,10 +152,10 @@ export const MICROGAME_META: Record<MicroGameId, MicroGameMeta> = {
   hold: {
     id: 'hold',
     command: 'HOLD!',
-    hint: 'CHARGE PYLON DOME',
+    hint: 'CHARGE · DODGE STRIKES',
     accent: PALETTE.mint,
     code: '05',
-    baseDuration: 5.3,
+    baseDuration: 5.8,
   },
 };
 
