@@ -69,7 +69,7 @@ export class GameEngine {
 
   private phase: GamePhase = 'title';
   private mode: GameMode = 'booth';
-  private duration: MatchDuration = 90;
+  private duration: MatchDuration = 120;
   private lbFilter: LeaderboardFilter = 'all';
 
   private score = 0;
@@ -79,7 +79,7 @@ export class GameEngine {
   private roundsCleared = 0;
   private roundsPlayed = 0;
   private tier = 1;
-  private blitzTimeLeft = 90;
+  private blitzTimeLeft = 120;
   private phaseTimer = 0;
   private roundDuration = 5.0;
   private roundTimeLeft = 5.0;
@@ -527,9 +527,9 @@ export class GameEngine {
 
     this.activeMeta = meta;
     this.activeGame = this.createMicroGame(id);
-    this.roundDuration = Math.max(3.3, meta.baseDuration / (0.86 + speed * 0.14));
+    this.roundDuration = Math.max(5.4, meta.baseDuration / (0.88 + speed * 0.12));
     if (id === 'fake') {
-      this.roundDuration = Math.max(4.4, this.roundDuration);
+      this.roundDuration = Math.max(7.2, this.roundDuration);
     }
     this.roundTimeLeft = this.roundDuration;
     this.lastTickSecond = -1;

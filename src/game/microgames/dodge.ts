@@ -57,7 +57,7 @@ export class DodgeMicroGame implements MicroGameInstance {
 
     const isSwarm = ctx.twist?.id === 'swarm';
     const gapW = isSwarm ? 0.19 : Math.max(0.2, 0.255 - (ctx.tier - 1) * 0.012);
-    const waveCount = this.pattern === 'blitz' || isSwarm ? 4 : 3;
+    const waveCount = this.pattern === 'blitz' || isSwarm ? 7 : 6;
 
     let prevGap = 0.5;
     for (let i = 0; i < waveCount; i++) {
@@ -70,11 +70,12 @@ export class DodgeMicroGame implements MicroGameInstance {
         }
       }
       prevGap = gapX;
+      const shouldDrift = this.pattern === 'shift' || i >= 3;
       const driftSpd =
-        this.pattern === 'shift' ? (Math.random() < 0.5 ? -1 : 1) * (0.2 + ctx.tier * 0.03) : 0;
+        shouldDrift ? (Math.random() < 0.5 ? -1 : 1) * (0.2 + ctx.tier * 0.03) : 0;
 
       this.walls.push({
-        y: -0.06 - i * (waveCount === 4 ? 0.36 : 0.44),
+        y: -0.06 - i * (waveCount >= 7 ? 0.35 : 0.4),
         gapX,
         gapW,
         driftVX: driftSpd,

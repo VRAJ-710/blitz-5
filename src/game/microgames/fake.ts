@@ -40,8 +40,17 @@ export class FakeMicroGame implements MicroGameInstance {
   private hoveredLane: number | null = null;
   private pendingSuccess = false;
   private pendingBonus = 0;
+  private callsDone = 0;
+  private readonly callsRequired = 2;
+  private totalBonus = 0;
 
   public init(ctx: MicroGameContext): void {
+    this.callsDone = 0;
+    this.totalBonus = 0;
+    this.setupWave(ctx, 0);
+  }
+
+  private setupWave(ctx: MicroGameContext, waveIndex: number): void {
     this.elapsed = 0;
     this.fogDropped = false;
     this.pickedLane = null;
@@ -50,13 +59,14 @@ export class FakeMicroGame implements MicroGameInstance {
     this.pendingSuccess = false;
     this.pendingBonus = 0;
 
-    this.laneCount = ctx.tier >= 2 || ctx.twist?.id === 'swarm' ? 3 : 2;
-    this.fogTime = Math.max(1.25, 1.85 / Math.min(1.42, ctx.speedMult));
+    this.laneCount = waveIndex > 0 || ctx.tier >= 2 || ctx.twist?.id === 'swarm' ? 3 : 2;
+    this.fogTime = Math.max(1.2, 1.78 / Math.min(1.42, ctx.speedMult));
 
     const roll = Math.random();
-    if (ctx.tier === 1 && roll < 0.45) this.habit = 'RUSHER';
-    else if (roll < 0.34) this.habit = 'RUSHER';
-    else if (roll < 0.72) this.habit = 'FAKER';
+    if (waveIndex === 0 && ctx.tier === 1 && roll < 0.45) this.habit = 'RUSHER';
+    else if (waveIndex > 0 && roll < 0.55) this.habit = 'FAKER';
+    else if (roll < 0.32) this.habit = 'RUSHER';
+    else if (roll < 0.7) this.habit = 'FAKER';
     else this.habit = 'SPLITTER';
 
     this.realLane = Math.floor(Math.random() * this.laneCount);
@@ -135,15 +145,32 @@ export class FakeMicroGame implements MicroGameInstance {
 
     if (this.pickedLane !== null) {
       this.revealTimer += dt;
-      if (this.revealTimer >= 0.76) {
+      if (this.revealTimer >= 0.72) {
+        if (this.pendingSuccess) {
+          this.callsDone++;
+          this.totalBonus += this.pendingBonus;
+          if (this.callsDone < this.callsRequired) {
+            this.setupWave(ctx, this.callsDone);
+            ctx.audio.playIntro();
+            ctx.fx.popup(
+              ctx.bounds.x + ctx.bounds.w / 2,
+              ctx.bounds.y + 42,
+              `CALL ${this.callsDone + 1}/${this.callsRequired}!`,
+              PALETTE.gold,
+              22
+            );
+            return null;
+          }
+          return {
+            success: true,
+            bonusPoints: this.totalBonus,
+            callout: this.totalBonus >= 180 ? 'MASTERMIND!' : 'GOOD READS!',
+          };
+        }
         return {
-          success: this.pendingSuccess,
-          bonusPoints: this.pendingBonus,
-          callout: this.pendingSuccess
-            ? this.pendingBonus >= 100
-              ? 'OUTSMARTED!'
-              : 'GOOD READ!'
-            : 'BAITED!',
+          success: false,
+          bonusPoints: 0,
+          callout: 'BAITED!',
         };
       }
     }
@@ -254,7 +281,7 @@ export class FakeMicroGame implements MicroGameInstance {
     c.font = '700 13px "Chakra Petch", "Segoe UI", sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    const text = `INTEL // ${this.habit} — ${habitTip}`;
+    const text = `CALL ${this.callsDone + 1}/${this.callsRequired}  //  ${this.habit} — ${habitTip}`;
     const bw = Math.min(b.w - 24, c.measureText(text).width + 40);
     const bx = b.x + b.w / 2 - bw / 2;
     const by = b.y + 10;

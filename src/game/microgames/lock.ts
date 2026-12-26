@@ -24,13 +24,13 @@ export class LockMicroGame implements MicroGameInstance {
   private gearAngle = 0;
 
   public init(ctx: MicroGameContext): void {
-    this.locksRequired = ctx.twist?.id === 'swarm' || ctx.tier >= 3 ? 2 : 1;
+    this.locksRequired = ctx.twist?.id === 'swarm' || ctx.tier >= 2 ? 4 : 3;
     this.locksDone = 0;
     this.jamTimer = 0;
     this.dir = Math.random() < 0.5 ? 1 : -1;
     const isTight = ctx.twist?.id === 'swarm';
-    this.arcSpan = isTight ? 0.56 : Math.max(0.62, 0.92 - (ctx.tier - 1) * 0.06);
-    this.speed = (2.85 + (ctx.tier - 1) * 0.25) * Math.min(1.45, ctx.speedMult);
+    this.arcSpan = isTight ? 0.58 : Math.max(0.64, 0.94 - (ctx.tier - 1) * 0.05);
+    this.speed = (2.8 + (ctx.tier - 1) * 0.24) * Math.min(1.42, ctx.speedMult);
     this.needle = Math.random() * Math.PI * 2;
     this.pickNewArc();
   }

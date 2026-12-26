@@ -151,24 +151,24 @@ export class HoldMicroGame implements MicroGameInstance {
     this.inside = Math.hypot(px - bx, py - by) <= this.beaconR + 8;
 
     if (this.inside) {
-      this.charge += dt * 0.3;
+      this.charge += dt * 0.165;
       if (Math.random() < dt * 16) {
         ctx.fx.burst(px, py, PALETTE.mint, 1, 95, 'circle', -45);
       }
     } else {
-      this.charge = Math.max(0, this.charge - dt * 0.14);
+      this.charge = Math.max(0, this.charge - dt * 0.11);
     }
 
     // Bonus Charge Orbs spawning inside the dome edge (risk-reward pickups!)
     this.orbTimer -= dt;
     if (this.orbTimer <= 0 && this.orbs.length < 2) {
-      this.orbTimer = 1.4;
+      this.orbTimer = 1.65;
       const a = Math.random() * Math.PI * 2;
       const r = this.beaconR * (0.45 + Math.random() * 0.35);
       this.orbs.push({
         x: bx + Math.cos(a) * r,
         y: by + Math.sin(a) * r,
-        life: 2.8,
+        life: 3.1,
         taken: false,
       });
     }
@@ -183,11 +183,11 @@ export class HoldMicroGame implements MicroGameInstance {
       if (Math.hypot(px - o.x, py - o.y) < 26) {
         o.taken = true;
         this.orbsGrabbed++;
-        this.charge = Math.min(1, this.charge + 0.18);
+        this.charge = Math.min(1, this.charge + 0.15);
         ctx.audio.playCrit();
         ctx.fx.ring(o.x, o.y, PALETTE.gold, 56, 3, 0.25);
         ctx.fx.burst(o.x, o.y, PALETTE.gold, 14, 210, 'shard');
-        ctx.fx.popup(o.x, o.y - 18, '+18% BOOST!', PALETTE.gold, 18);
+        ctx.fx.popup(o.x, o.y - 18, '+15% BOOST!', PALETTE.gold, 18);
         this.orbs.splice(i, 1);
       }
     }

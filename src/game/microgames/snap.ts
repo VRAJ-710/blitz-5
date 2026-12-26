@@ -51,9 +51,9 @@ export class SnapMicroGame implements MicroGameInstance {
     this.speedPenalty = 0;
 
     const isSwarm = ctx.twist?.id === 'swarm';
-    this.requiredHits = isSwarm ? 5 : ctx.tier >= 2 ? 5 : 4;
+    this.requiredHits = isSwarm ? 9 : ctx.tier >= 2 ? 8 : 7;
     const { x, y, w, h } = ctx.bounds;
-    const baseR = Math.max(26, Math.min(w, h) * (isSwarm ? 0.08 : 0.095));
+    const baseR = Math.max(26, Math.min(w, h) * (isSwarm ? 0.08 : 0.092));
     const speed = Math.min(1.75, ctx.speedMult);
 
     const spawnSafe = (existing: Drone[], radius: number): { px: number; py: number } => {
@@ -69,13 +69,15 @@ export class SnapMicroGame implements MicroGameInstance {
       return { px: x + w / 2, py: y + h / 2 };
     };
 
-    // Real moving target drones (mix of horizontal drift + orbital weave)
+    // Two escalating waves of moving target drones
+    const wave1Count = Math.ceil(this.requiredHits / 2);
     for (let i = 0; i < this.requiredHits; i++) {
-      const isGold = i === this.requiredHits - 1;
+      const isWave2 = i >= wave1Count;
+      const isGold = i === wave1Count - 1 || i === this.requiredHits - 1;
       const r = isGold ? baseR * 0.88 : baseR;
       const { px, py } = spawnSafe(this.drones, r);
       const driftAngle = Math.random() * Math.PI * 2;
-      const baseSpd = (isGold ? 165 : 70 + ctx.tier * 20) * speed;
+      const baseSpd = (isGold ? 168 : 74 + ctx.tier * 22) * speed;
       this.drones.push({
         x: px,
         y: py,
@@ -84,7 +86,7 @@ export class SnapMicroGame implements MicroGameInstance {
         vx: Math.cos(driftAngle) * baseSpd,
         vy: Math.sin(driftAngle) * baseSpd * (isGold ? 0.35 : 0.72),
         radius: r,
-        spawnTime: i < 2 ? i * 0.12 : 0.25 + (i - 2) * 0.22,
+        spawnTime: isWave2 ? 2.4 + (i - wave1Count) * 0.28 : i * 0.16,
         age: 0,
         hit: false,
         rot: Math.random() * Math.PI * 2,
@@ -95,13 +97,13 @@ export class SnapMicroGame implements MicroGameInstance {
       });
     }
 
-    // Decoy red X trap drones (punishes blind spam clicking!)
-    const trapCount = isSwarm || ctx.tier >= 2 ? 2 : 1;
+    // Decoy red X trap drones (2–3 across the longer round!)
+    const trapCount = isSwarm || ctx.tier >= 2 ? 3 : 2;
     for (let t = 0; t < trapCount; t++) {
       const r = baseR * 0.92;
       const { px, py } = spawnSafe(this.drones, r);
       const ang = Math.random() * Math.PI * 2;
-      const spd = 85 * speed;
+      const spd = 88 * speed;
       this.drones.push({
         x: px,
         y: py,
@@ -110,7 +112,7 @@ export class SnapMicroGame implements MicroGameInstance {
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
         radius: r,
-        spawnTime: 0.18 + t * 0.28,
+        spawnTime: 0.22 + t * 1.15,
         age: 0,
         hit: false,
         rot: 0,
