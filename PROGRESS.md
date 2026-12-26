@@ -9,11 +9,12 @@
   - [x] Replaced generic rounded UI with chamfered gunmetal esports broadcast HUD, angular typography (`Chakra Petch` / `Rajdhani`), SVG icons, and custom metallic crest.
   - [x] Upgraded all 5 micro-games (hex-drone targets, dual-afterburner interceptor & crackling barriers, contour war-room tactical radar map, brushed-titanium vault dial, hex pylon dome & orbital beams).
   - [ ] Optional: Re-download `title-emblem.png` as a real transparent PNG (the previous file was saved as HTML).
-- [x] **Stage 5 (Real QR Phone Crowd Voting):**
-  - [x] Built `server/index.mjs` (HTTP + WebSocket server with LAN IP detection & anti-spam 1-vote-per-phone).
-  - [x] Built `public/vote.html` (zero-app mobile controller with haptics, auto callsign, live tally bars).
-  - [x] Wired live scannable QR code on the Title screen + live fan counter + automatic Simulated Crowd fallback for solo judges.
-  - [x] Added Sabotage / Hype / Comeback difficulty twists (`HYPER`, `BLACKOUT`, `MIRROR`, `SWARM`, `GOLDEN`, `SHIELD`).
+- [x] **Stage 5 (Real QR Phone Crowd Voting & Multiplayer Rooms):**
+  - [x] Built `server/index.mjs` (HTTP + WebSocket server with LAN IP detection, anti-spam 1-vote-per-phone, profanity filter, and real persistent JSON leaderboard with zero hardcoded scores).
+  - [x] Added editable player **CALLSIGN** input + randomizer + `localStorage` memory.
+  - [x] Added **`60s` / `90s` / `120s`** match lengths (default `90s`, no Endless) + **`+4s` Tier bonus time**.
+  - [x] Added **Synced-Seed Multiplayer Rooms** (`CREATE ROOM` / `JOIN ROOM` / QR invite / live race standings sidebar / room podium).
+  - [x] Added leaderboard mode filter tabs (`ALL / 60s / 90s / 120s`) with clean empty state.
 - [ ] **Stage 6 (Final Polish & Submission):**
   - [ ] Playtest with 5+ friends (phone voting + solo mode).
   - [ ] Make documented JetBrains WebStorm/Rider + Junie improvements for the **$1,000 Bonus AI Workflow Prize**.

@@ -1,8 +1,8 @@
 # BLITZ 5
 
-A rapid-fire **5-second esports micro-game gauntlet** with **real QR phone crowd voting**, built for the **Cloud9 x JetBrains Hackathon** (*Category 3: Event Mini Game*).
+A rapid-fire **5-second esports micro-game gauntlet** featuring **custom player callsigns**, **synced-seed multiplayer rooms**, **live QR phone crowd sabotage**, and a **real persistent leaderboard** — built for the **Cloud9 x JetBrains Hackathon** (*Category 3: Event Mini Game*).
 
-## Quick Start (Full Game + Live QR Crowd Server)
+## Quick Start
 
 ```bash
 npm install
@@ -10,33 +10,17 @@ npm run build
 npm start
 ```
 
-- **Big Screen / Game:** `http://localhost:8787/`
-- **Phone Voting Controller:** Scan the **QR code** on the Title Screen (or open the LAN URL printed in your terminal, e.g. `http://192.168.x.x:8787/vote.html`).
-- **No phones connected?** The game automatically falls back to **Simulated Crowd** so solo judges still experience live twist votes!
+- **Play Game:** `http://localhost:8787/`
+- **Multiplayer Rooms:** Click **CREATE ROOM** to generate a 4-letter code + scannable QR code. Friends join from phones or laptops (or a second browser tab!) and race the **exact same micro-game sequence** live.
+- **Crowd Voting Controller:** Scan the QR code on the Title Screen (or open `http://<YOUR-LAN-IP>:8787/vote.html`). With 0 phones connected, Simulated Crowd automatically steps in.
 
-### Development Mode
-Run the server and Vite dev server in two terminals (Vite proxies `/ws` and `/api` automatically):
-
-```bash
-npm run server
-npm run dev
-```
-
-## Five Micro-Games
-- **01 · SNAP!** — Lock onto armored hex-drone targets (hit during gold caliper ring for `CRIT!`).
-- **02 · DODGE!** — Bank your twin-engine interceptor through emerald gates in crackling plasma barriers.
-- **03 · FAKE?** — Mini tactical fog-of-war read: learn the squad habit (`RUSHER`, `FAKER`, `SPLITTER`), watch the seismic ping, call `ALPHA`, `BETA`, or `GAMMA` (`1 / 2 / 3`).
-- **04 · LOCK!** — Fire inside the plasma arc on the brushed-titanium vault dial (`Space` / Click).
-- **05 · HOLD!** — Charge the orbital pylon forcefield dome while artillery strikes slam around it.
-
-## Crowd Difficulty Twists (Booth Crowd Mode)
-Every 3 rounds, phones on the QR link (or Simulated Crowd) vote live on the next modifier:
-- **SABOTAGE:** `HYPER` (+28% speed, 2× pts), `BLACKOUT` (spotlight only, 2.5× pts), `MIRROR` (inverted steering, 2× pts), `SWARM` (extra wave / tight zones, 2× pts).
-- **HYPE:** `GOLDEN` (jackpot overdrive, 3× pts).
-- **COMEBACK:** `SHIELD` (clear to restore +1 life).
-
-## Controls
-- **Mouse / Touch**, **WASD / Arrow Keys**, **Space / Enter**, **1–3** (sector calls / voting), **M** (mute audio).
+## Features
+- **Editable Callsign + Booth Safety:** Players enter their own name (max 14 chars, remembered locally) or click `RANDOM ↻`, with a server-side profanity/sanitization filter for public screens.
+- **Match Lengths:** Choose **`60s`**, **`90s`** *(default)*, or **`120s`** — plus **`+4s` clutch bonus time** each time you level up a Tier!
+- **Synced-Seed Multiplayer Rooms:** Up to 16 players per room share the same deterministic micro-game seed with a **live racing scoreboard** sidebar and room podium.
+- **Real Server Leaderboard:** Zero hardcoded scores! Saved to `server/data/leaderboard.json`, pushed live over WebSockets, validated server-side, with filter tabs (`ALL / 60s / 90s / 120s`).
+- **5 Mechanical Micro-Games:** `SNAP!`, `DODGE!`, `FAKE?`, `LOCK!`, `HOLD!`.
+- **Crowd Difficulty Twists:** `HYPER`, `BLACKOUT`, `MIRROR`, `SWARM`, `GOLDEN` (`3×`), `SHIELD` (`+1 life`).
 
 ## License
 MIT — see [LICENSE](LICENSE).

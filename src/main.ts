@@ -1,7 +1,13 @@
 import QRCode from 'qrcode';
 import './styles.css';
 import { GameEngine } from './game/engine';
-import { PALETTE, type HudSnapshot, type LeaderboardEntry } from './game/types';
+import {
+  PALETTE,
+  type HudSnapshot,
+  type LeaderboardEntry,
+  type LeaderboardFilter,
+  type MatchDuration,
+} from './game/types';
 
 function qs<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -32,22 +38,55 @@ const hudBlitz = qs<HTMLElement>('hud-blitz');
 const hudTier = qs<HTMLElement>('hud-tier');
 const btnMuteHud = qs<HTMLButtonElement>('btn-mute-hud');
 
+const raceStrip = qs<HTMLElement>('race-strip');
+const raceCode = qs<HTMLElement>('race-code');
+const raceList = qs<HTMLOListElement>('race-list');
+
 const screenTitle = qs<HTMLElement>('screen-title');
+const serverStatus = qs<HTMLElement>('server-status');
 const titleEmblem = qs<HTMLImageElement>('title-emblem');
 const fallbackCrest = qs<HTMLElement>('fallback-crest');
+const playerNameInput = qs<HTMLInputElement>('player-name-input');
+const btnRerollTitle = qs<HTMLButtonElement>('btn-reroll-title');
 const modeBoothBtn = qs<HTMLButtonElement>('mode-booth');
 const modeSoloBtn = qs<HTMLButtonElement>('mode-solo');
+const durBtns: Record<MatchDuration, HTMLButtonElement> = {
+  60: qs<HTMLButtonElement>('dur-60'),
+  90: qs<HTMLButtonElement>('dur-90'),
+  120: qs<HTMLButtonElement>('dur-120'),
+};
 const btnPlay = qs<HTMLButtonElement>('btn-play');
+const btnCreateRoom = qs<HTMLButtonElement>('btn-create-room');
+const joinCodeInput = qs<HTMLInputElement>('join-code-input');
+const btnJoinRoom = qs<HTMLButtonElement>('btn-join-room');
+const roomErrorEl = qs<HTMLElement>('room-error');
 const btnMuteTitle = qs<HTMLButtonElement>('btn-mute-title');
-const titleTag = qs<HTMLElement>('title-tag');
-const btnRerollTitle = qs<HTMLButtonElement>('btn-reroll-title');
 const titleLeaderboard = qs<HTMLOListElement>('title-leaderboard');
+const titleLbTabs = qs<HTMLElement>('title-lb-tabs');
 
 const qrPanel = qs<HTMLElement>('qr-panel');
 const qrCanvas = qs<HTMLCanvasElement>('qr-canvas');
 const qrUrlEl = qs<HTMLElement>('qr-url');
 const qrFansEl = qs<HTMLElement>('qr-fans');
 const qrStatusEl = qs<HTMLElement>('qr-status');
+
+const screenLobby = qs<HTMLElement>('screen-lobby');
+const lobbyCode = qs<HTMLElement>('lobby-code');
+const lobbyQrCanvas = qs<HTMLCanvasElement>('lobby-qr-canvas');
+const lobbyJoinUrl = qs<HTMLElement>('lobby-join-url');
+const lobbyHostControls = qs<HTMLElement>('lobby-host-controls');
+const lobbyModeBooth = qs<HTMLButtonElement>('lobby-mode-booth');
+const lobbyModeSolo = qs<HTMLButtonElement>('lobby-mode-solo');
+const lobbyDurBtns: Record<MatchDuration, HTMLButtonElement> = {
+  60: qs<HTMLButtonElement>('lobby-dur-60'),
+  90: qs<HTMLButtonElement>('lobby-dur-90'),
+  120: qs<HTMLButtonElement>('lobby-dur-120'),
+};
+const lobbyPlayerCount = qs<HTMLElement>('lobby-player-count');
+const lobbyPlayers = qs<HTMLUListElement>('lobby-players');
+const btnLobbyStart = qs<HTMLButtonElement>('btn-lobby-start');
+const btnLobbyLeave = qs<HTMLButtonElement>('btn-lobby-leave');
+const lobbyWaitNote = qs<HTMLElement>('lobby-wait-note');
 
 const overlayIntro = qs<HTMLElement>('overlay-intro');
 const introCode = qs<HTMLElement>('intro-code');
@@ -86,13 +125,15 @@ const goRounds = qs<HTMLElement>('go-rounds');
 const goCombo = qs<HTMLElement>('go-combo');
 const goTier = qs<HTMLElement>('go-tier');
 const goRank = qs<HTMLElement>('go-rank');
+const goRoomWrap = qs<HTMLElement>('go-room-wrap');
+const goRoomCode = qs<HTMLElement>('go-room-code');
+const goRoomList = qs<HTMLOListElement>('go-room-list');
 const goTag = qs<HTMLElement>('go-tag');
 const goLeaderboard = qs<HTMLOListElement>('go-leaderboard');
-const btnRerollGo = qs<HTMLButtonElement>('btn-reroll-go');
+const goLbTabs = qs<HTMLElement>('go-lb-tabs');
 const btnRestart = qs<HTMLButtonElement>('btn-restart');
 const btnHome = qs<HTMLButtonElement>('btn-home');
 
-// Auto-swap custom metallic SVG crest only if a real valid PNG emblem loads
 titleEmblem.addEventListener('load', () => {
   if (titleEmblem.naturalWidth > 0) {
     titleEmblem.classList.remove('hidden');
@@ -107,11 +148,25 @@ titleEmblem.addEventListener('error', () => {
 function renderLeaderboard(
   listEl: HTMLOListElement,
   entries: LeaderboardEntry[],
+  filter: LeaderboardFilter,
   limit: number,
   highlightId?: string
 ): void {
-  const slice = entries.slice(0, limit);
+  const filtered = filter === 'all' ? entries : entries.filter((e) => e.duration === filter);
+  const slice = filtered.slice(0, limit);
   listEl.innerHTML = '';
+
+  if (slice.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'lb-empty';
+    empty.textContent =
+      filter === 'all'
+        ? 'NO RECORDS YET — CLAIM #1'
+        : `NO ${filter}s RECORDS YET — BE FIRST`;
+    listEl.appendChild(empty);
+    return;
+  }
+
   slice.forEach((entry, idx) => {
     const li = document.createElement('li');
     li.className = `lb-row${entry.id === highlightId ? ' is-me' : ''}`;
@@ -124,6 +179,10 @@ function renderLeaderboard(
     tag.className = 'lb-tag';
     tag.textContent = entry.tag;
 
+    const dur = document.createElement('span');
+    dur.className = 'lb-dur';
+    dur.textContent = `${entry.duration}s`;
+
     const rounds = document.createElement('span');
     rounds.className = 'lb-rounds';
     rounds.textContent = `${entry.rounds} CLR`;
@@ -132,25 +191,27 @@ function renderLeaderboard(
     score.className = 'lb-score';
     score.textContent = entry.score.toLocaleString();
 
-    li.append(rank, tag, rounds, score);
+    li.append(rank, tag, dur, rounds, score);
     listEl.appendChild(li);
+  });
+}
+
+function syncFilterTabs(container: HTMLElement, active: LeaderboardFilter): void {
+  container.querySelectorAll<HTMLButtonElement>('.lb-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.filter === String(active));
   });
 }
 
 let lastBoardKey = '';
 let lastQrUrl = '';
+let lastLobbyQr = '';
 
-function updateQr(url: string): void {
-  if (!url || url === lastQrUrl) return;
-  lastQrUrl = url;
-  qrUrlEl.textContent = url;
-  void QRCode.toCanvas(qrCanvas, url, {
-    width: 90,
+function updateQr(canvasEl: HTMLCanvasElement, url: string, size: number): void {
+  void QRCode.toCanvas(canvasEl, url, {
+    width: size,
     margin: 1,
     color: { dark: '#040811', light: '#ffffff' },
-  }).catch(() => {
-    // ignore QR errors gracefully
-  });
+  }).catch(() => {});
 }
 
 function updateUI(snap: HudSnapshot): void {
@@ -160,12 +221,14 @@ function updateUI(snap: HudSnapshot): void {
     snap.phase === 'result' ||
     snap.phase === 'vote';
 
-  const showVideoBg = snap.phase === 'title' || snap.phase === 'gameover';
+  const showVideoBg =
+    snap.phase === 'title' || snap.phase === 'lobby' || snap.phase === 'gameover';
   arenaVideo.classList.toggle('hidden-bg', !showVideoBg);
   videoScrim.classList.toggle('hidden-bg', !showVideoBg);
 
   hud.classList.toggle('hidden', !showHud);
   screenTitle.classList.toggle('hidden', snap.phase !== 'title');
+  screenLobby.classList.toggle('hidden', snap.phase !== 'lobby');
   overlayIntro.classList.toggle('hidden', snap.phase !== 'intro');
   overlayResult.classList.toggle('hidden', snap.phase !== 'result');
   overlayVote.classList.toggle('hidden', snap.phase !== 'vote');
@@ -175,21 +238,97 @@ function updateUI(snap: HudSnapshot): void {
   btnMuteHud.innerHTML = iconSvg;
   btnMuteTitle.innerHTML = iconSvg;
 
-  updateQr(snap.voteUrl);
+  serverStatus.textContent = snap.serverConnected ? 'SERVER LIVE' : 'OFFLINE · LOCAL SAVE';
+  serverStatus.style.color = snap.serverConnected ? PALETTE.mint : PALETTE.gold;
+
+  if (snap.voteUrl && snap.voteUrl !== lastQrUrl) {
+    lastQrUrl = snap.voteUrl;
+    qrUrlEl.textContent = snap.voteUrl;
+    updateQr(qrCanvas, snap.voteUrl, 84);
+  }
   qrFansEl.textContent = String(snap.liveFans);
   qrStatusEl.textContent = snap.liveFans > 0 ? 'CROWD LINK LIVE' : 'CROWD LINK READY';
+
+  // Live Race Strip during multiplayer room match
+  const showRace =
+    showHud && Boolean(snap.room && snap.room.status === 'playing' && snap.room.players.length > 1);
+  raceStrip.classList.toggle('hidden', !showRace);
+  if (showRace && snap.room) {
+    raceCode.textContent = snap.room.code;
+    raceList.innerHTML = '';
+    snap.room.players.forEach((p, idx) => {
+      const li = document.createElement('li');
+      li.className = `race-row${p.id === snap.clientId ? ' is-me' : ''}${p.eliminated ? ' out' : ''}`;
+      const r = document.createElement('span');
+      r.textContent = String(idx + 1);
+      const t = document.createElement('span');
+      t.textContent = p.tag;
+      const s = document.createElement('span');
+      s.textContent = p.eliminated ? 'OUT' : p.finished ? `${p.score}*` : p.score.toLocaleString();
+      li.append(r, t, s);
+      raceList.appendChild(li);
+    });
+  }
 
   if (snap.phase === 'title') {
     modeBoothBtn.classList.toggle('active', snap.mode === 'booth');
     modeSoloBtn.classList.toggle('active', snap.mode === 'solo');
+    ([60, 90, 120] as MatchDuration[]).forEach((d) => {
+      durBtns[d].classList.toggle('active', snap.duration === d);
+    });
     qrPanel.classList.toggle('hidden', snap.mode !== 'booth');
-    titleTag.textContent = snap.playerTag;
 
-    const boardKey = `t:${snap.leaderboard.map((e) => `${e.id}:${e.tag}:${e.score}`).join('|')}`;
+    if (snap.roomError) {
+      roomErrorEl.textContent = snap.roomError;
+      roomErrorEl.classList.remove('hidden');
+    } else {
+      roomErrorEl.classList.add('hidden');
+    }
+
+    syncFilterTabs(titleLbTabs, snap.lbFilter);
+    const boardKey = `t:${snap.lbFilter}:${snap.leaderboard.map((e) => `${e.id}:${e.score}`).join('|')}`;
     if (boardKey !== lastBoardKey) {
       lastBoardKey = boardKey;
-      renderLeaderboard(titleLeaderboard, snap.leaderboard, 4);
+      renderLeaderboard(titleLeaderboard, snap.leaderboard, snap.lbFilter, 4);
     }
+    return;
+  }
+
+  if (snap.phase === 'lobby' && snap.room) {
+    const r = snap.room;
+    const isHost = r.hostId === snap.clientId;
+    lobbyCode.textContent = r.code;
+    const joinUrl = `${snap.baseJoinUrl}?room=${r.code}`;
+    lobbyJoinUrl.textContent = joinUrl;
+    if (joinUrl !== lastLobbyQr) {
+      lastLobbyQr = joinUrl;
+      updateQr(lobbyQrCanvas, joinUrl, 108);
+    }
+
+    lobbyHostControls.classList.toggle('hidden', !isHost);
+    btnLobbyStart.classList.toggle('hidden', !isHost);
+    lobbyWaitNote.classList.toggle('hidden', isHost);
+
+    lobbyModeBooth.classList.toggle('active', r.mode === 'booth');
+    lobbyModeSolo.classList.toggle('active', r.mode === 'solo');
+    ([60, 90, 120] as MatchDuration[]).forEach((d) => {
+      lobbyDurBtns[d].classList.toggle('active', r.duration === d);
+    });
+
+    lobbyPlayerCount.textContent = String(r.players.length);
+    lobbyPlayers.innerHTML = '';
+    r.players.forEach((p) => {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = p.tag;
+      li.appendChild(name);
+      if (p.isHost) {
+        const badge = document.createElement('small');
+        badge.textContent = 'HOST';
+        li.appendChild(badge);
+      }
+      lobbyPlayers.appendChild(li);
+    });
     return;
   }
 
@@ -200,8 +339,7 @@ function updateUI(snap: HudSnapshot): void {
 
     if (snap.mode === 'booth') {
       hudCrowdPill.classList.remove('hidden');
-      hudCrowdText.textContent =
-        snap.liveFans > 0 ? `LIVE · ${snap.liveFans}` : 'SIM CROWD';
+      hudCrowdText.textContent = snap.liveFans > 0 ? `LIVE · ${snap.liveFans}` : 'SIM CROWD';
     } else {
       hudCrowdPill.classList.add('hidden');
     }
@@ -299,7 +437,8 @@ function updateUI(snap: HudSnapshot): void {
 
   if (snap.phase === 'gameover' && snap.gameover) {
     const g = snap.gameover;
-    goReason.textContent = g.reason === 'time' ? 'BLITZ COMPLETE · SURVIVED' : 'ELIMINATED';
+    goReason.textContent =
+      g.reason === 'time' ? `${g.duration}s MATCH COMPLETE` : `ELIMINATED · ${g.duration}s MATCH`;
     goScore.textContent = g.score.toLocaleString();
     goNewBest.classList.toggle('hidden', !g.isNewBest);
     goRounds.textContent = String(g.roundsCleared);
@@ -308,35 +447,109 @@ function updateUI(snap: HudSnapshot): void {
     goRank.textContent = `#${g.rank}`;
     goTag.textContent = g.playerTag;
 
-    const boardKey = `g:${g.entryId}:${snap.leaderboard.map((e) => `${e.id}:${e.tag}:${e.score}`).join('|')}`;
+    const showRoomResults = g.isRoomMatch && snap.room && snap.room.players.length > 1;
+    goRoomWrap.classList.toggle('hidden', !showRoomResults);
+    if (showRoomResults && snap.room) {
+      goRoomCode.textContent = `ROOM ${snap.room.code}`;
+      goRoomList.innerHTML = '';
+      snap.room.players.forEach((p, idx) => {
+        const li = document.createElement('li');
+        li.className = `lb-row${p.id === snap.clientId ? ' is-me' : ''}`;
+        const r = document.createElement('span');
+        r.className = 'lb-rank';
+        r.textContent = `#${idx + 1}`;
+        const t = document.createElement('span');
+        t.className = 'lb-tag';
+        t.textContent = p.tag;
+        const st = document.createElement('span');
+        st.className = 'lb-dur';
+        st.textContent = p.eliminated ? 'OUT' : p.finished ? 'DONE' : 'LIVE';
+        const clr = document.createElement('span');
+        clr.className = 'lb-rounds';
+        clr.textContent = `${p.rounds} CLR`;
+        const sc = document.createElement('span');
+        sc.className = 'lb-score';
+        sc.textContent = p.score.toLocaleString();
+        li.append(r, t, st, clr, sc);
+        goRoomList.appendChild(li);
+      });
+    }
+
+    const canRematch = !g.isRoomMatch || snap.room?.hostId === snap.clientId;
+    btnRestart.textContent = canRematch ? 'REMATCH' : 'WAITING FOR HOST';
+    btnRestart.disabled = !canRematch;
+
+    syncFilterTabs(goLbTabs, snap.lbFilter);
+    const boardKey = `g:${g.entryId}:${snap.lbFilter}:${snap.leaderboard.map((e) => `${e.id}:${e.score}`).join('|')}`;
     if (boardKey !== lastBoardKey) {
       lastBoardKey = boardKey;
-      renderLeaderboard(goLeaderboard, snap.leaderboard, 5, g.entryId);
+      renderLeaderboard(goLeaderboard, snap.leaderboard, snap.lbFilter, 6, g.entryId);
     }
   }
 }
 
 const engine = new GameEngine(canvas, updateUI);
+
+// Pre-fill saved callsign if any
+playerNameInput.value = engine.getPlayerTag();
+
+// Auto-fill room code from URL query (?room=XXXX)
+const urlRoom = new URLSearchParams(window.location.search).get('room');
+if (urlRoom) {
+  joinCodeInput.value = urlRoom.toUpperCase().slice(0, 4);
+}
+
 engine.startLoop();
+
+// Input listeners
+playerNameInput.addEventListener('input', () => {
+  engine.clearRoomError();
+  engine.setPlayerTag(playerNameInput.value);
+});
+
+btnRerollTitle.addEventListener('click', () => {
+  playerNameInput.value = engine.fillRandomTag();
+});
 
 modeBoothBtn.addEventListener('click', () => engine.setMode('booth'));
 modeSoloBtn.addEventListener('click', () => engine.setMode('solo'));
-btnPlay.addEventListener('click', () => engine.startRun());
-btnRestart.addEventListener('click', () => engine.startRun());
+([60, 90, 120] as MatchDuration[]).forEach((d) => {
+  durBtns[d].addEventListener('click', () => engine.setDuration(d));
+  lobbyDurBtns[d].addEventListener('click', () => engine.setDuration(d));
+});
+lobbyModeBooth.addEventListener('click', () => engine.setMode('booth'));
+lobbyModeSolo.addEventListener('click', () => engine.setMode('solo'));
+
+btnPlay.addEventListener('click', () => engine.startRun(playerNameInput.value));
+btnCreateRoom.addEventListener('click', () => engine.createRoom(playerNameInput.value));
+btnJoinRoom.addEventListener('click', () =>
+  engine.joinRoom(joinCodeInput.value, playerNameInput.value)
+);
+joinCodeInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') engine.joinRoom(joinCodeInput.value, playerNameInput.value);
+});
+btnLobbyStart.addEventListener('click', () => engine.startRoomMatch());
+btnLobbyLeave.addEventListener('click', () => engine.leaveRoom());
+
+[titleLbTabs, goLbTabs].forEach((container) => {
+  container.querySelectorAll<HTMLButtonElement>('.lb-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const f = btn.dataset.filter;
+      if (f === 'all') engine.setLbFilter('all');
+      else engine.setLbFilter(Number(f) as MatchDuration);
+    });
+  });
+});
+
+btnRestart.addEventListener('click', () => engine.startRun(playerNameInput.value));
 btnHome.addEventListener('click', () => engine.returnToTitle());
 btnMuteHud.addEventListener('click', () => engine.toggleMute());
 btnMuteTitle.addEventListener('click', () => engine.toggleMute());
-btnRerollTitle.addEventListener('click', () => engine.rerollTag());
-btnRerollGo.addEventListener('click', () => engine.rerollTag());
 voteOpt0.addEventListener('click', () => engine.castVote(0));
 voteOpt1.addEventListener('click', () => engine.castVote(1));
 
-canvas.addEventListener('pointermove', (e) => {
-  engine.setPointer(e.clientX, e.clientY, true);
-});
-canvas.addEventListener('pointerleave', (e) => {
-  engine.setPointer(e.clientX, e.clientY, false);
-});
+canvas.addEventListener('pointermove', (e) => engine.setPointer(e.clientX, e.clientY, true));
+canvas.addEventListener('pointerleave', (e) => engine.setPointer(e.clientX, e.clientY, false));
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture?.(e.pointerId);
   engine.handlePointerDown(e.clientX, e.clientY);
@@ -345,12 +558,12 @@ canvas.addEventListener('pointerup', () => engine.handlePointerUp());
 canvas.addEventListener('pointercancel', () => engine.handlePointerUp());
 
 window.addEventListener('keydown', (e) => {
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+  const active = document.activeElement;
+  const typing = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
+  if (!typing && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
     e.preventDefault();
   }
-  if (!e.repeat) {
-    engine.handleKeyDown(e.code);
-  }
+  if (!e.repeat) engine.handleKeyDown(e.code);
 });
 window.addEventListener('keyup', (e) => engine.handleKeyUp(e.code));
 window.addEventListener('resize', () => engine.resize());

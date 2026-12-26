@@ -20,6 +20,7 @@ export const PALETTE = {
 
 export type GamePhase =
   | 'title'
+  | 'lobby'
   | 'vote'
   | 'intro'
   | 'play'
@@ -27,6 +28,12 @@ export type GamePhase =
   | 'gameover';
 
 export type GameMode = 'booth' | 'solo';
+
+export type MatchDuration = 60 | 90 | 120;
+
+export const MATCH_DURATIONS: MatchDuration[] = [60, 90, 120];
+
+export type LeaderboardFilter = 'all' | MatchDuration;
 
 export type MicroGameId = 'snap' | 'dodge' | 'fake' | 'lock' | 'hold';
 
@@ -197,7 +204,29 @@ export interface LeaderboardEntry {
   rounds: number;
   tier: number;
   mode: GameMode;
+  duration: MatchDuration;
   createdAt: number;
+}
+
+export interface RoomPlayer {
+  id: string;
+  tag: string;
+  score: number;
+  lives: number;
+  rounds: number;
+  finished: boolean;
+  eliminated: boolean;
+  isHost: boolean;
+}
+
+export interface RoomState {
+  code: string;
+  seed: number;
+  hostId: string;
+  duration: MatchDuration;
+  mode: GameMode;
+  status: 'lobby' | 'playing' | 'finished';
+  players: RoomPlayer[];
 }
 
 export interface GameOverSummary {
@@ -205,17 +234,21 @@ export interface GameOverSummary {
   roundsCleared: number;
   bestCombo: number;
   tier: number;
+  duration: MatchDuration;
   reason: 'lives' | 'time';
   isNewBest: boolean;
   rank: number;
   playerTag: string;
   entryId: string;
   mode: GameMode;
+  isRoomMatch: boolean;
 }
 
 export interface HudSnapshot {
   phase: GamePhase;
   mode: GameMode;
+  duration: MatchDuration;
+  lbFilter: LeaderboardFilter;
   score: number;
   bestScore: number;
   lives: number;
@@ -239,8 +272,13 @@ export interface HudSnapshot {
   vote: VoteSnapshot | null;
   liveFans: number;
   voteUrl: string;
+  baseJoinUrl: string;
+  clientId: string;
+  room: RoomState | null;
+  roomError: string | null;
   muted: boolean;
   gameover: GameOverSummary | null;
   leaderboard: LeaderboardEntry[];
   playerTag: string;
+  serverConnected: boolean;
 }

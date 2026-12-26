@@ -10,7 +10,7 @@
   </head>
   <body>
     <div id="app">
-      <!-- Real Higgsfield Looping Stadium Video behind Title & Game Over -->
+      <!-- Real Higgsfield Looping Stadium Video behind Title / Lobby / Game Over -->
       <video
         id="arena-video"
         class="arena-video"
@@ -57,7 +57,7 @@
           </div>
           <div class="hud-plate">
             <span class="hud-label">CLOCK</span>
-            <span id="hud-blitz" class="hud-value">60s</span>
+            <span id="hud-blitz" class="hud-value">90s</span>
           </div>
           <div class="hud-plate plate-gold">
             <span class="hud-label">TIER</span>
@@ -67,7 +67,16 @@
         </div>
       </header>
 
-      <!-- Broadcast Title Stage (keeps the stadium wide open!) -->
+      <!-- Live Multiplayer Race Standings Sidebar -->
+      <aside id="race-strip" class="race-strip hidden">
+        <div class="race-head">
+          <span>LIVE ROOM</span>
+          <strong id="race-code">----</strong>
+        </div>
+        <ol id="race-list" class="race-list"></ol>
+      </aside>
+
+      <!-- Broadcast Title Stage -->
       <main id="screen-title" class="title-stage">
         <div class="top-bar">
           <div class="top-badge">
@@ -75,17 +84,12 @@
             EVENT MINI GAME // CLOUD9 × JETBRAINS
           </div>
           <div class="top-right-tools">
-            <div class="tag-chip">
-              <span>CALLSIGN</span>
-              <strong id="title-tag">SKY-FALCON</strong>
-              <button id="btn-reroll-title" class="micro-action" type="button" title="Reroll Callsign">↻</button>
-            </div>
+            <span id="server-status" class="status-chip">CONNECTING…</span>
             <button id="btn-mute-title" class="icon-btn" type="button" title="Toggle Audio (M)" aria-label="Toggle Audio"></button>
           </div>
         </div>
 
         <div class="hero-center">
-          <!-- Custom Beveled Titanium Crest (auto-swaps if valid title-emblem.png loads) -->
           <div class="crest-wrap">
             <img id="title-emblem" class="title-emblem hidden" src="./assets/title-emblem.png" alt="BLITZ 5 Crest" />
             <svg id="fallback-crest" class="crest-svg" viewBox="0 0 120 112" fill="none" aria-hidden="true">
@@ -108,23 +112,55 @@
           </div>
 
           <h1 class="hero-title">BLITZ<span>5</span></h1>
-          <p class="hero-sub">60-SECOND ESPORTS GAUNTLET · 5-SECOND CHALLENGES · LIVE CROWD SABOTAGE</p>
+          <p class="hero-sub">5-SECOND ESPORTS GAUNTLET · REAL MULTIPLAYER ROOMS · LIVE CROWD SABOTAGE</p>
 
-          <div class="mode-row" role="group" aria-label="Game Mode">
-            <button id="mode-booth" class="mode-btn active" type="button">
-              BOOTH CROWD
-              <small>QR phone voting + twists</small>
-            </button>
-            <button id="mode-solo" class="mode-btn" type="button">
-              SOLO GAUNTLET
-              <small>Pure speed climb</small>
-            </button>
+          <!-- Player Name / Callsign Entry -->
+          <div class="identity-row">
+            <label class="callsign-box" for="player-name-input">
+              <span>CALLSIGN</span>
+              <input
+                id="player-name-input"
+                type="text"
+                maxlength="14"
+                placeholder="ENTER YOUR NAME"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </label>
+            <button id="btn-reroll-title" class="btn-dice" type="button" title="Random Callsign">RANDOM ↻</button>
           </div>
 
-          <div class="play-wrap">
-            <button id="btn-play" class="btn-play" type="button">
-              ENTER ARENA
-            </button>
+          <!-- Mode + Match Length Controls (NO Endless) -->
+          <div class="controls-row">
+            <div class="seg-group" role="group" aria-label="Game Mode">
+              <button id="mode-booth" class="seg-btn active" type="button">BOOTH CROWD</button>
+              <button id="mode-solo" class="seg-btn" type="button">SOLO</button>
+            </div>
+            <div class="seg-group" role="group" aria-label="Match Length">
+              <button id="dur-60" class="seg-btn" type="button">60s</button>
+              <button id="dur-90" class="seg-btn active" type="button">90s</button>
+              <button id="dur-120" class="seg-btn" type="button">120s</button>
+            </div>
+          </div>
+
+          <!-- Primary Play + Multiplayer Room Row -->
+          <div class="action-row">
+            <button id="btn-play" class="btn-play" type="button">PLAY NOW</button>
+            <button id="btn-create-room" class="btn-secondary" type="button">CREATE ROOM</button>
+          </div>
+
+          <div class="join-row">
+            <input
+              id="join-code-input"
+              class="join-input"
+              type="text"
+              maxlength="4"
+              placeholder="CODE"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button id="btn-join-room" class="btn-join" type="button">JOIN ROOM</button>
+            <span id="room-error" class="room-error hidden"></span>
           </div>
 
           <div class="challenge-strip" aria-label="Five challenges">
@@ -139,7 +175,7 @@
         <div class="bottom-deck">
           <!-- Real Live QR Crowd Panel -->
           <div id="qr-panel" class="deck-card qr-card">
-            <canvas id="qr-canvas" class="qr-canvas" width="96" height="96"></canvas>
+            <canvas id="qr-canvas" class="qr-canvas" width="88" height="88"></canvas>
             <div class="qr-copy">
               <div class="qr-head">
                 <span class="live-dot"></span>
@@ -147,20 +183,66 @@
               </div>
               <strong>SCAN TO CONTROL DIFFICULTY</strong>
               <span id="qr-url" class="qr-url">http://localhost:8787/vote.html</span>
-              <span class="qr-sub"><b id="qr-fans">0</b> phones live · auto-sim fallback if solo</span>
+              <span class="qr-sub"><b id="qr-fans">0</b> phones live · auto-sim if solo</span>
             </div>
           </div>
 
-          <!-- Compact Broadcast Leaderboard -->
+          <!-- Real Shared Server Leaderboard -->
           <div class="deck-card board-card">
             <div class="deck-head">
-              <span>ARENA RANKINGS</span>
-              <span>TOP 4</span>
+              <span>LIVE LEADERBOARD</span>
+              <div class="lb-tabs" id="title-lb-tabs">
+                <button data-filter="all" class="lb-tab active" type="button">ALL</button>
+                <button data-filter="60" class="lb-tab" type="button">60s</button>
+                <button data-filter="90" class="lb-tab" type="button">90s</button>
+                <button data-filter="120" class="lb-tab" type="button">120s</button>
+              </div>
             </div>
             <ol id="title-leaderboard" class="lb-list"></ol>
           </div>
         </div>
       </main>
+
+      <!-- Multiplayer Room Lobby Overlay -->
+      <section id="screen-lobby" class="overlay hidden">
+        <div class="lobby-card">
+          <div class="eyebrow">SYNCED-SEED MULTIPLAYER ROOM</div>
+          <div class="lobby-header-row">
+            <div class="lobby-code-box">
+              <span>ROOM CODE</span>
+              <strong id="lobby-code">----</strong>
+            </div>
+            <canvas id="lobby-qr-canvas" class="lobby-qr" width="112" height="112"></canvas>
+          </div>
+          <p class="lobby-url-note">
+            Friends scan QR or open <strong id="lobby-join-url">http://localhost:8787/</strong> and enter code.
+          </p>
+
+          <div class="controls-row lobby-settings" id="lobby-host-controls">
+            <div class="seg-group">
+              <button id="lobby-mode-booth" class="seg-btn active" type="button">BOOTH CROWD</button>
+              <button id="lobby-mode-solo" class="seg-btn" type="button">SOLO</button>
+            </div>
+            <div class="seg-group">
+              <button id="lobby-dur-60" class="seg-btn" type="button">60s</button>
+              <button id="lobby-dur-90" class="seg-btn active" type="button">90s</button>
+              <button id="lobby-dur-120" class="seg-btn" type="button">120s</button>
+            </div>
+          </div>
+
+          <div class="lobby-roster-head">
+            <span>CONNECTED PLAYERS</span>
+            <strong id="lobby-player-count">1</strong>
+          </div>
+          <ul id="lobby-players" class="lobby-players"></ul>
+
+          <div class="go-actions">
+            <button id="btn-lobby-start" class="btn-play" type="button">START MATCH</button>
+            <button id="btn-lobby-leave" class="btn-secondary" type="button">LEAVE</button>
+          </div>
+          <p id="lobby-wait-note" class="lobby-wait hidden">Waiting for host to start the match…</p>
+        </div>
+      </section>
 
       <!-- Round Telegraph Intro -->
       <div id="overlay-intro" class="stamp-overlay hidden">
@@ -215,10 +297,10 @@
       <!-- Post-Match Broadcast Summary -->
       <div id="screen-gameover" class="overlay hidden">
         <div class="gameover-card">
-          <div class="eyebrow" id="go-reason">BLITZ COMPLETE</div>
+          <div class="eyebrow" id="go-reason">MATCH COMPLETE</div>
           <div class="go-score-wrap">
             <span id="go-score" class="go-score">0</span>
-            <span id="go-new-best" class="new-best hidden">ARENA RECORD</span>
+            <span id="go-new-best" class="new-best hidden">NEW RECORD</span>
           </div>
 
           <div class="go-stats">
@@ -228,9 +310,19 @@
             <div><span>RANK</span><strong id="go-rank">#1</strong></div>
           </div>
 
-          <div class="go-tag-row">
-            <span>SAVED AS <strong id="go-tag">SKY-FALCON</strong></span>
-            <button id="btn-reroll-go" class="micro-action" type="button">REROLL ↻</button>
+          <div id="go-room-wrap" class="go-room-wrap hidden">
+            <div class="deck-head"><span>ROOM STANDINGS</span><span id="go-room-code"></span></div>
+            <ol id="go-room-list" class="lb-list"></ol>
+          </div>
+
+          <div class="go-lb-head">
+            <span>SAVED AS <strong id="go-tag">PLAYER</strong></span>
+            <div class="lb-tabs" id="go-lb-tabs">
+              <button data-filter="all" class="lb-tab active" type="button">ALL</button>
+              <button data-filter="60" class="lb-tab" type="button">60s</button>
+              <button data-filter="90" class="lb-tab" type="button">90s</button>
+              <button data-filter="120" class="lb-tab" type="button">120s</button>
+            </div>
           </div>
 
           <ol id="go-leaderboard" class="lb-list go-board"></ol>

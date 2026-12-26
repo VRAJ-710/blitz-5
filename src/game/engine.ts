@@ -4,9 +4,9 @@ import { EffectsManager } from './effects';
 import {
   generateCallsign,
   getSavedPlayerTag,
-  loadLeaderboard,
-  recordScore,
-  renameLeaderboardEntry,
+  loadLocalLeaderboard,
+  sanitizeCallsign,
+  saveLocalScore,
   savePlayerTag,
 } from './leaderboard';
 import { DodgeMicroGame } from './microgames/dodge';
@@ -26,16 +26,30 @@ import {
   type HudSnapshot,
   type InputState,
   type LeaderboardEntry,
+  type LeaderboardFilter,
+  type MatchDuration,
   type MicroGameId,
   type MicroGameMeta,
   type MicroGameOutcome,
+  type RoomState,
   type TwistDef,
 } from './types';
 
-const BLITZ_DURATION = 60.0;
 const MAX_LIVES = 3;
 const INTRO_DURATION = 0.85;
 const RESULT_DURATION = 0.72;
+
+/** Deterministic seeded PRNG so multiplayer rooms share the exact same micro-game sequence */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 export class GameEngine {
   private canvas: HTMLCanvasElement;
@@ -43,7 +57,7 @@ export class GameEngine {
   private audio = new SoundEngine();
   private fx = new EffectsManager();
   private arena = new ArenaRenderer();
-  private crowd: CrowdVoteController;
+  private net: CrowdVoteController;
 
   private rafId: number | null = null;
   private lastTs = 0;
@@ -55,6 +69,9 @@ export class GameEngine {
 
   private phase: GamePhase = 'title';
   private mode: GameMode = 'booth';
+  private duration: MatchDuration = 90;
+  private lbFilter: LeaderboardFilter = 'all';
+
   private score = 0;
   private lives = MAX_LIVES;
   private combo = 0;
@@ -62,7 +79,7 @@ export class GameEngine {
   private roundsCleared = 0;
   private roundsPlayed = 0;
   private tier = 1;
-  private blitzTimeLeft = BLITZ_DURATION;
+  private blitzTimeLeft = 90;
   private phaseTimer = 0;
   private roundDuration = 5.0;
   private roundTimeLeft = 5.0;
@@ -74,10 +91,14 @@ export class GameEngine {
   private lastOutcome: HudSnapshot['lastOutcome'] = null;
   private bag: MicroGameId[] = [];
   private lastGameId: MicroGameId | null = null;
+  private rng: () => number = Math.random;
 
   private playerTag = getSavedPlayerTag();
-  private leaderboard: LeaderboardEntry[] = loadLeaderboard();
+  private leaderboard: LeaderboardEntry[] = loadLocalLeaderboard();
   private gameover: GameOverSummary | null = null;
+  private room: RoomState | null = null;
+  private roomError: string | null = null;
+  private inRoomMatch = false;
 
   private input: InputState = {
     pointerX: 640,
@@ -93,10 +114,50 @@ export class GameEngine {
     if (!context) throw new Error('Could not initialize 2D canvas context');
     this.ctx = context;
     this.onSnapshot = onSnapshot;
-    this.crowd = new CrowdVoteController(() => {
-      this.emitSnapshot(true);
+
+    this.net = new CrowdVoteController({
+      onChange: () => this.emitSnapshot(true),
+      onLeaderboard: (entries) => {
+        this.leaderboard = entries;
+        this.emitSnapshot(true);
+      },
+      onRoomState: (room) => {
+        this.room = room;
+        this.roomError = null;
+        if (!room) {
+          this.inRoomMatch = false;
+          if (this.phase === 'lobby') this.phase = 'title';
+        } else if (room.status === 'lobby' && this.phase === 'title') {
+          this.phase = 'lobby';
+          this.duration = room.duration;
+          this.mode = room.mode;
+        }
+        this.emitSnapshot(true);
+      },
+      onRoomStarted: (room) => {
+        this.room = room;
+        this.roomError = null;
+        this.duration = room.duration;
+        this.mode = room.mode;
+        this.inRoomMatch = true;
+        this.beginMatch(room.seed);
+      },
+      onRoomError: (message) => {
+        this.roomError = message;
+        this.emitSnapshot(true);
+      },
     });
+
+    void this.refreshLeaderboard();
     this.resize();
+  }
+
+  private async refreshLeaderboard(): Promise<void> {
+    const serverEntries = await this.net.fetchLeaderboard();
+    if (serverEntries !== null) {
+      this.leaderboard = serverEntries;
+      this.emitSnapshot(true);
+    }
   }
 
   public startLoop(): void {
@@ -130,10 +191,54 @@ export class GameEngine {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  // ---------- User Configuration ----------
+  public setPlayerTag(raw: string): boolean {
+    const clean = sanitizeCallsign(raw);
+    if (!clean) return false;
+    this.playerTag = clean;
+    savePlayerTag(clean);
+    this.emitSnapshot(true);
+    return true;
+  }
+
+  public fillRandomTag(): string {
+    this.audio.unlock();
+    this.audio.playClick();
+    const fresh = generateCallsign();
+    this.playerTag = fresh;
+    savePlayerTag(fresh);
+    this.emitSnapshot(true);
+    return fresh;
+  }
+
+  public getPlayerTag(): string {
+    return this.playerTag;
+  }
+
   public setMode(mode: GameMode): void {
     this.audio.unlock();
     this.audio.playClick();
     this.mode = mode;
+    if (this.room && this.room.hostId === this.net.getClientId()) {
+      this.net.updateRoomSettings(this.duration, this.mode);
+    }
+    this.emitSnapshot(true);
+  }
+
+  public setDuration(duration: MatchDuration): void {
+    this.audio.unlock();
+    this.audio.playClick();
+    this.duration = duration;
+    if (this.room && this.room.hostId === this.net.getClientId()) {
+      this.net.updateRoomSettings(this.duration, this.mode);
+    }
+    this.emitSnapshot(true);
+  }
+
+  public setLbFilter(filter: LeaderboardFilter): void {
+    this.audio.unlock();
+    this.audio.playClick();
+    this.lbFilter = filter;
     this.emitSnapshot(true);
   }
 
@@ -142,32 +247,103 @@ export class GameEngine {
     this.emitSnapshot(true);
   }
 
-  public rerollTag(): void {
+  public clearRoomError(): void {
+    this.roomError = null;
+    this.emitSnapshot(true);
+  }
+
+  // ---------- Multiplayer Room Actions ----------
+  public createRoom(rawName: string): void {
     this.audio.unlock();
     this.audio.playClick();
-    const fresh = generateCallsign();
-    this.playerTag = fresh;
-    savePlayerTag(fresh);
-    if (this.gameover) {
-      this.gameover = { ...this.gameover, playerTag: fresh };
-      this.leaderboard = renameLeaderboardEntry(this.gameover.entryId, fresh);
+    this.roomError = null;
+    if (!this.net.isConnected()) {
+      this.roomError = 'Server offline — run `npm start` for live rooms.';
+      this.emitSnapshot(true);
+      return;
     }
+    const clean = sanitizeCallsign(rawName) || this.playerTag || generateCallsign();
+    this.playerTag = clean;
+    savePlayerTag(clean);
+    this.net.createRoom(clean, this.duration, this.mode);
+    this.phase = 'lobby';
+    this.emitSnapshot(true);
+  }
+
+  public joinRoom(code: string, rawName: string): void {
+    this.audio.unlock();
+    this.audio.playClick();
+    this.roomError = null;
+    if (!this.net.isConnected()) {
+      this.roomError = 'Server offline — run `npm start` for live rooms.';
+      this.emitSnapshot(true);
+      return;
+    }
+    const cleanCode = code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    if (cleanCode.length !== 4) {
+      this.roomError = 'Enter a 4-letter room code.';
+      this.emitSnapshot(true);
+      return;
+    }
+    const clean = sanitizeCallsign(rawName) || this.playerTag || generateCallsign();
+    this.playerTag = clean;
+    savePlayerTag(clean);
+    this.net.joinRoom(cleanCode, clean);
+  }
+
+  public startRoomMatch(): void {
+    this.audio.unlock();
+    this.audio.playTierUp();
+    this.net.startRoom();
+  }
+
+  public leaveRoom(): void {
+    this.audio.unlock();
+    this.audio.playClick();
+    this.net.leaveRoom();
+    this.room = null;
+    this.inRoomMatch = false;
+    this.phase = 'title';
     this.emitSnapshot(true);
   }
 
   public castVote(index: 0 | 1): void {
     this.audio.unlock();
     this.audio.playClick();
-    this.crowd.castPlayerVote(index, this.playerTag);
+    this.net.castPlayerVote(index, this.playerTag || 'PLAYER');
     this.emitSnapshot(true);
   }
 
-  public startRun(): void {
+  public startRun(rawName?: string): void {
     this.audio.unlock();
+    if (rawName !== undefined) {
+      const clean = sanitizeCallsign(rawName);
+      if (clean) {
+        this.playerTag = clean;
+        savePlayerTag(clean);
+      }
+    }
+    if (!this.playerTag) {
+      this.playerTag = generateCallsign();
+      savePlayerTag(this.playerTag);
+    }
+
+    // If in a multiplayer room lobby/post-match and host hits rematch, restart whole room!
+    if (this.room && this.room.hostId === this.net.getClientId() && this.phase === 'gameover') {
+      this.net.startRoom();
+      return;
+    }
+
+    this.inRoomMatch = false;
+    this.beginMatch(Math.floor(Math.random() * 2147483647));
+  }
+
+  private beginMatch(seed: number): void {
     this.audio.playTierUp();
     this.fx.clear();
-    this.crowd.clear();
+    this.net.clearVote();
 
+    this.rng = mulberry32(seed);
     this.score = 0;
     this.lives = MAX_LIVES;
     this.combo = 0;
@@ -175,13 +351,16 @@ export class GameEngine {
     this.roundsCleared = 0;
     this.roundsPlayed = 0;
     this.tier = 1;
-    this.blitzTimeLeft = BLITZ_DURATION;
+    this.blitzTimeLeft = this.duration;
     this.activeTwist = null;
     this.lastOutcome = null;
     this.gameover = null;
     this.bag = [];
     this.lastGameId = null;
 
+    if (this.inRoomMatch) {
+      this.net.sendRoomProgress(0, MAX_LIVES, 0, false);
+    }
     this.beginNextRound();
   }
 
@@ -189,7 +368,12 @@ export class GameEngine {
     this.audio.unlock();
     this.audio.playClick();
     this.fx.clear();
-    this.crowd.clear();
+    this.net.clearVote();
+    if (this.room) {
+      this.net.leaveRoom();
+      this.room = null;
+    }
+    this.inRoomMatch = false;
     this.activeGame = null;
     this.activeMeta = null;
     this.activeTwist = null;
@@ -228,6 +412,12 @@ export class GameEngine {
     this.audio.unlock();
     this.input.keys.add(code);
 
+    // Do not hijack typing inside inputs!
+    const active = document.activeElement;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+      return;
+    }
+
     if (code === 'KeyM') {
       this.toggleMute();
       return;
@@ -239,7 +429,9 @@ export class GameEngine {
     }
 
     if (this.phase === 'gameover' && (code === 'Space' || code === 'Enter' || code === 'KeyR')) {
-      this.startRun();
+      if (!this.inRoomMatch || this.room?.hostId === this.net.getClientId()) {
+        this.startRun();
+      }
       return;
     }
 
@@ -268,12 +460,14 @@ export class GameEngine {
   private getPlayBounds(): PlayBounds {
     const padTop = 94;
     const padBottom = 38;
-    const maxW = Math.min(this.width - 56, 960);
+    const hasSideBoard = Boolean(this.inRoomMatch && this.room && this.room.players.length > 1);
+    const sideReserve = hasSideBoard && this.width > 960 ? 220 : 0;
+    const maxW = Math.min(this.width - 56 - sideReserve, 940);
     const maxH = Math.min(this.height - padTop - padBottom, 540);
     const w = Math.max(280, maxW);
     const h = Math.max(240, maxH);
     return {
-      x: (this.width - w) / 2,
+      x: (this.width - sideReserve - w) / 2,
       y: padTop + (this.height - padTop - padBottom - h) / 2,
       w,
       h,
@@ -299,7 +493,7 @@ export class GameEngine {
     if (this.bag.length === 0) {
       this.bag = [...MICROGAME_ORDER];
       for (let i = this.bag.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor(this.rng() * (i + 1));
         [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]];
       }
       if (this.bag[0] === this.lastGameId && this.bag.length > 1) {
@@ -385,8 +579,9 @@ export class GameEngine {
       const nextTier = 1 + Math.floor(this.roundsCleared / 3);
       if (nextTier > this.tier) {
         this.tier = nextTier;
+        this.blitzTimeLeft = Math.min(this.duration + 12, this.blitzTimeLeft + 4);
         this.audio.playTierUp();
-        this.fx.popup(cx, cy - 66, `TIER ${this.tier} · OVERDRIVE`, PALETTE.gold, 28);
+        this.fx.popup(cx, cy - 66, `TIER ${this.tier} · +4s BONUS!`, PALETTE.gold, 28);
       }
     } else {
       this.combo = 0;
@@ -402,43 +597,79 @@ export class GameEngine {
       this.fx.shake(16);
     }
 
+    if (this.inRoomMatch) {
+      this.net.sendRoomProgress(this.score, this.lives, this.roundsCleared, false);
+    }
+
     this.activeTwist = null;
     this.phase = 'result';
     this.phaseTimer = RESULT_DURATION;
     this.emitSnapshot(true);
   }
 
-  private finishRun(reason: 'lives' | 'time'): void {
+  private async finishRun(reason: 'lives' | 'time'): Promise<void> {
     this.activeGame = null;
     this.activeMeta = null;
     this.activeTwist = null;
-    this.crowd.clear();
+    this.net.clearVote();
 
-    const recorded = recordScore(
-      this.playerTag,
-      this.score,
-      this.roundsCleared,
-      this.tier,
-      this.mode
-    );
-    this.leaderboard = recorded.entries;
+    if (this.inRoomMatch) {
+      this.net.sendRoomProgress(this.score, this.lives, this.roundsCleared, true);
+    }
+
+    // Save to real server leaderboard (fallback to local only if server unreachable)
+    const serverRes = await this.net.submitScore({
+      tag: this.playerTag,
+      score: this.score,
+      rounds: this.roundsCleared,
+      tier: this.tier,
+      mode: this.mode,
+      duration: this.duration,
+    });
+
+    let entryId = '';
+    let rank = 1;
+    let isNewBest = false;
+
+    if (serverRes) {
+      this.leaderboard = serverRes.entries;
+      entryId = serverRes.entry.id;
+      rank = serverRes.rank;
+      isNewBest = serverRes.isNewBest;
+    } else {
+      const localRes = saveLocalScore(
+        this.playerTag,
+        this.score,
+        this.roundsCleared,
+        this.tier,
+        this.mode,
+        this.duration
+      );
+      this.leaderboard = localRes.entries;
+      entryId = localRes.entryId;
+      rank = localRes.rank;
+      isNewBest = localRes.isNewBest;
+    }
+
     this.gameover = {
       score: this.score,
       roundsCleared: this.roundsCleared,
       bestCombo: this.bestCombo,
       tier: this.tier,
+      duration: this.duration,
       reason,
-      isNewBest: recorded.isNewBest,
-      rank: recorded.rank,
+      isNewBest,
+      rank,
       playerTag: this.playerTag,
-      entryId: recorded.entryId,
+      entryId,
       mode: this.mode,
+      isRoomMatch: this.inRoomMatch,
     };
     this.phase = 'gameover';
 
-    if (reason === 'time' || recorded.isNewBest) {
+    if (reason === 'time' || isNewBest) {
       this.audio.playGameOver(true);
-      this.fx.confetti(this.width, this.height, recorded.isNewBest ? 72 : 38);
+      this.fx.confetti(this.width, this.height, isNewBest ? 72 : 38);
     } else {
       this.audio.playGameOver(false);
     }
@@ -499,15 +730,15 @@ export class GameEngine {
       this.phaseTimer -= rawDt;
       if (this.phaseTimer <= 0) {
         if (this.lives <= 0) {
-          this.finishRun('lives');
+          void this.finishRun('lives');
           return;
         }
         if (this.blitzTimeLeft <= 0) {
-          this.finishRun('time');
+          void this.finishRun('time');
           return;
         }
         if (this.mode === 'booth' && this.roundsPlayed > 0 && this.roundsPlayed % 3 === 0) {
-          this.crowd.startVote(this.lives, MAX_LIVES, 3.0);
+          this.net.startVote(this.lives, MAX_LIVES, 3.0);
           this.phase = 'vote';
           this.audio.playVoteStart();
           this.emitSnapshot(true);
@@ -516,7 +747,7 @@ export class GameEngine {
         }
       }
     } else if (this.phase === 'vote') {
-      const res = this.crowd.update(rawDt);
+      const res = this.net.update(rawDt);
       if (res.done && res.winner) {
         this.activeTwist = res.winner;
         this.audio.playTierUp();
@@ -581,7 +812,6 @@ export class GameEngine {
       c.fill();
       c.stroke();
 
-      // Corner tactical accent ticks on the arena stage
       c.fillStyle = this.activeTwist?.accent ?? PALETTE.skyBright;
       c.fillRect(b.x + 28, b.y - 2, 70, 4);
       c.fillRect(b.x + b.w - 98, b.y + b.h - 2, 70, 4);
@@ -589,7 +819,6 @@ export class GameEngine {
 
       this.activeGame.render(c, this.roundTimeLeft, this.getMicroContext());
 
-      // Blackout twist tactical spotlight mask!
       this.arena.drawBlackoutMask(
         c,
         w,
@@ -624,10 +853,12 @@ export class GameEngine {
   }
 
   private emitSnapshot(force: boolean): void {
-    if (!force && this.phase === 'title') return;
+    if (!force && (this.phase === 'title' || this.phase === 'lobby')) return;
     this.onSnapshot({
       phase: this.phase,
       mode: this.mode,
+      duration: this.duration,
+      lbFilter: this.lbFilter,
       score: this.score,
       bestScore: this.leaderboard[0]?.score ?? 0,
       lives: this.lives,
@@ -637,19 +868,24 @@ export class GameEngine {
       tier: this.tier,
       speedMult: this.getSpeedMultiplier(),
       blitzTimeLeft: this.blitzTimeLeft,
-      blitzDuration: BLITZ_DURATION,
+      blitzDuration: this.duration,
       roundTimeLeft: this.roundTimeLeft,
       roundDuration: this.roundDuration,
       activeMeta: this.activeMeta,
       activeTwist: this.activeTwist,
       lastOutcome: this.lastOutcome,
-      vote: this.crowd.getSnapshot(),
-      liveFans: this.crowd.getLiveFans(),
-      voteUrl: this.crowd.getVoteUrl(),
+      vote: this.net.getSnapshot(),
+      liveFans: this.net.getLiveFans(),
+      voteUrl: this.net.getVoteUrl(),
+      baseJoinUrl: this.net.getBaseJoinUrl(),
+      clientId: this.net.getClientId(),
+      room: this.room,
+      roomError: this.roomError,
       muted: this.audio.isMuted(),
       gameover: this.gameover,
       leaderboard: this.leaderboard,
       playerTag: this.playerTag,
+      serverConnected: this.net.isConnected(),
     });
   }
 }
